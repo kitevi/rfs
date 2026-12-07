@@ -127,6 +127,15 @@ func main() {
 	if err := rfs.ValidateSources(registeredSources); err != nil {
 		log.Fatalf("sources: %v", err)
 	}
+	registeredIDs := make([]string, 0, len(registeredSources))
+	for _, source := range registeredSources {
+		registeredIDs = append(registeredIDs, source.ID)
+	}
+	if pruned, err := store.PruneUnregistered(context.Background(), registeredIDs); err != nil {
+		log.Printf("rfs: prune unregistered sources: %v", err)
+	} else if pruned > 0 {
+		log.Printf("rfs: pruned %d stored rows of unregistered sources", pruned)
+	}
 	pollSchedules := buildPollSchedules(registeredSources, *interval)
 	gate := rfs.NewDomainGate(nil, rfs.DomainGateConfig{
 		MinSpacing:     *domainSpacing,

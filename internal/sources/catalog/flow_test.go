@@ -2,6 +2,7 @@ package catalog_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -359,4 +360,15 @@ func catalogJSON(t *testing.T, thread map[string]any) rfs.Page {
 		t.Fatal(err)
 	}
 	return rfs.Page(page)
+}
+
+func TestFilmDropsAPrevPointerFromTheDescription(t *testing.T) {
+	page := rfs.Page(`[{"threads":[{"no":224619394,"sub":"/film/ - Arthouse & Classics","com":"Still pimpin edition.<br>>QotD<br>Your favorite actor (male)?<br><br>Prev: <a href=\"#p224613827\" class=\"quotelink\">&gt;&gt;224613827</a>","time":1796432861,"replies":311}]}]`)
+	items, err := catalog.Film.Extract(page)
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	if len(items) != 1 || strings.Contains(items[0].Description, "Prev") || strings.Contains(items[0].Description, "224613827") {
+		t.Fatalf("items = %#v, want the Prev pointer left out", items)
+	}
 }

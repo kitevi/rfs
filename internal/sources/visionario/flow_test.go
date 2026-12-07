@@ -152,6 +152,25 @@ func TestUnrecognizedBadgeFails(t *testing.T) {
 	}
 }
 
+func TestNuovoCinemaCentraleBadgeIsARelease(t *testing.T) {
+	item := rfs.ExtractedItem{GUID: guidPrefix + "exit-eight", Title: "Exit eight", Link: filmURL("exit-eight")}
+	resolved, err := (Flow{}).ResolveIdentity(filmPage("nuovo cinema centrale", "dal 12 Dic 2026", "Centrale"), item)
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if !strings.Contains(resolved.Metadata, kindRelease) || !strings.Contains(resolved.Metadata, "dal 12 Dic 2026") {
+		t.Fatalf("note = %s, want a release opening dal 12 Dic 2026", resolved.Metadata)
+	}
+}
+
+func TestEmptyOpeningDateIsMissingNotUnrecognized(t *testing.T) {
+	item := rfs.ExtractedItem{GUID: guidPrefix + "succedera", Title: "Succederà", Link: filmURL("succedera")}
+	_, err := (Flow{}).ResolveIdentity(filmPage("novità prima visione visionario", "dal ", "Visionario"), item)
+	if err == nil || !strings.Contains(err.Error(), "no opening date") {
+		t.Fatalf("error = %v, want a missing opening date", err)
+	}
+}
+
 func TestUnclassifiedFilmFailsTheLaterObservation(t *testing.T) {
 	flow := Flow{}
 	first, err := flow.Evaluate(nil, archiveItems(t, "primetime"))

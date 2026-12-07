@@ -223,10 +223,10 @@ func (f Flow) standingBounds(lines []string) (int, int) {
 
 // previousThread reports whether a line is the pointer to the general's
 // previous thread, a label and a post number ("Previous thread: >>110362431",
-// "Previous: >>110305003").
+// "Previous: >>110305003", "Prev: >>224613827").
 func previousThread(line string) bool {
 	label, rest, ok := strings.Cut(strings.ToLower(line), ":")
-	return ok && (label == "previous" || label == "previous thread") && strings.Contains(rest, ">>")
+	return ok && (label == "previous" || label == "previous thread" || label == "prev") && strings.Contains(rest, ">>")
 }
 
 // postReference is a line that only points at another post, ">>110369071". It

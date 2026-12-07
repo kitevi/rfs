@@ -320,7 +320,9 @@ func classifyPage(page rfs.Page) (filmNote, error) {
 
 func classifyBadge(badge string) (string, error) {
 	switch {
-	case strings.Contains(badge, "prima visione"), strings.Contains(badge, "anteprima"):
+	// "nuovo cinema centrale" is the badge for a film opening at Cinema
+	// Centrale; it carries an opening date like a Visionario release.
+	case strings.Contains(badge, "prima visione"), strings.Contains(badge, "anteprima"), strings.Contains(badge, "nuovo cinema centrale"):
 		return kindRelease, nil
 	case strings.Contains(badge, "evento"):
 		return kindEvent, nil
@@ -352,6 +354,11 @@ func openingFrom(doc *html.Node) (string, error) {
 	for _, node := range dom.WithClass(doc, "inizio") {
 		text := dom.Collapse(dom.Text(node))
 		if text == "" {
+			continue
+		}
+		if strings.EqualFold(text, "dal") {
+			// A film announced before its date is set prints "dal " with
+			// nothing after it: no opening date yet, not a layout change.
 			continue
 		}
 		if !openingLine.MatchString(text) {

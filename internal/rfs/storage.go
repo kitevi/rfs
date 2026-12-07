@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -116,6 +117,34 @@ func (s *SQLiteStore) addColumnIfMissing(ctx context.Context, table, column, def
 		return fmt.Errorf("add %s.%s: %w", table, column, err)
 	}
 	return nil
+}
+
+// PruneUnregistered deletes every stored row of a source that is no longer
+// registered, so a removed source leaves nothing behind. It returns how many
+// rows it deleted. An empty registry deletes nothing: that is a wiring
+// mistake, not a request to wipe the database.
+func (s *SQLiteStore) PruneUnregistered(ctx context.Context, registered []string) (int64, error) {
+	if len(registered) == 0 {
+		return 0, nil
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(registered)), ",")
+	args := make([]any, len(registered))
+	for i, id := range registered {
+		args[i] = id
+	}
+	var total int64
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		for _, table := range []string{"snapshots", "first_seen", "fetch_cache", "live_state", "change_state", "announcement_state", "item_dates"} {
+			res, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE source_id NOT IN ("+marks+")", args...)
+			if err != nil {
+				return err
+			}
+			n, _ := res.RowsAffected()
+			total += n
+		}
+		return nil
+	})
+	return total, err
 }
 
 // inTx runs fn in one transaction: it commits when fn returns nil and rolls back

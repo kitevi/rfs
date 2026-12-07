@@ -50,6 +50,33 @@ func TestSQLiteStoreSavesAndLoadsSnapshotAndFetchCache(t *testing.T) {
 	}
 }
 
+func TestSQLiteStorePrunesUnregisteredSources(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	item := Item{GUID: "a", Title: "A", Link: "https://example.com/a", PubDate: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	for _, id := range []string{"keep", "gone"} {
+		if err := store.SaveSnapshot(ctx, id, []Item{item}); err != nil {
+			t.Fatalf("save %s: %v", id, err)
+		}
+		if err := store.SaveFetchCache(ctx, id, FetchCache{ETag: "x"}); err != nil {
+			t.Fatalf("cache %s: %v", id, err)
+		}
+	}
+	if n, err := store.PruneUnregistered(ctx, nil); err != nil || n != 0 {
+		t.Fatalf("empty registry pruned %d, err %v; want nothing", n, err)
+	}
+	n, err := store.PruneUnregistered(ctx, []string{"keep"})
+	if err != nil || n != 2 {
+		t.Fatalf("pruned %d, err %v; want 2", n, err)
+	}
+	if items, _ := store.LoadSnapshot(ctx, "keep"); len(items) != 1 {
+		t.Fatalf("registered source lost its rows: %#v", items)
+	}
+	if items, _ := store.LoadSnapshot(ctx, "gone"); len(items) != 0 {
+		t.Fatalf("unregistered source kept rows: %#v", items)
+	}
+}
+
 func TestSQLiteStoreFirstSeenIsStablePerSourceAndGUID(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t)
