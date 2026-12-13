@@ -386,3 +386,39 @@ func TestDownloadNumbersNewTrackAboveExistingOnes(t *testing.T) {
 		}
 	}
 }
+
+// TestRenumberTracksClosesGapsAfterDeletion simulates listening-and-deleting
+// the middle track: the startup/periodic sweep renumbers the survivors so
+// the newest keeps the highest number with no gap.
+func TestRenumberTracksClosesGapsAfterDeletion(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "elisha-long")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Track 2 was deleted from the filesystem after listening; the
+	// survivors still carry their old numbers and filename prefixes.
+	for _, name := range []string{"01 - oldest.mp3", "03 - newest.mp3"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := &fakeTagStore{tags: map[string]map[string]string{
+		"oldest.mp3": {"date": "2026-01-01", "title": "Older", "track": "1"},
+		"newest.mp3": {"date": "2026-01-05", "title": "Newest", "track": "3"},
+	}}
+	d := &Downloader{Root: root, probeTags: store.probe, retagFile: store.remux,
+		lookPath: func(string) (string, error) { return "/usr/bin/ffprobe", nil }}
+
+	if err := d.RenumberTracks(context.Background()); err != nil {
+		t.Fatalf("RenumberTracks: %v", err)
+	}
+	if got := store.tags["newest.mp3"]["track"]; got != "2" {
+		t.Fatalf("newest track = %q, want 2 after gap closed (tags %v)", got, store.tags["newest.mp3"])
+	}
+	for _, name := range []string{"01 - oldest.mp3", "02 - newest.mp3"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("renumbered file %q missing: %v", name, err)
+		}
+	}
+}

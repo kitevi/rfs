@@ -261,18 +261,21 @@ func main() {
 	}
 
 	if ytDownloader != nil {
-		// Renumber on startup so tracks downloaded before numbering
-		// existed (or tagged by other tools) are corrected by a restart
-		// alone, instead of waiting for the next new video. A download
-		// racing the sweep just renumbers again when it finishes.
+		// Renumber on startup and then every poll interval, so tracks
+		// deleted after listening are renumbered (gaps closed) without
+		// waiting for a restart or the next new video. A download racing
+		// a sweep just renumbers again when it finishes. Only failures
+		// log; a steady folder needs no changes.
 		go func() {
-			sweepCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-			defer cancel()
-			if err := ytDownloader.RenumberTracks(sweepCtx); err != nil {
-				log.Printf("youtube: track numbering sweep: %v", err)
-			} else {
-				log.Printf("youtube: track numbering sweep complete")
+			loop := rfs.Loop{
+				Interval: *interval,
+				Poll: func(pollCtx context.Context) {
+					if err := ytDownloader.RenumberTracks(pollCtx); err != nil {
+						log.Printf("youtube: track numbering sweep: %v", err)
+					}
+				},
 			}
+			loop.Run(ctx)
 		}()
 	}
 	if ytRunner != nil && *ytDlpPath == "" {
