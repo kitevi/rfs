@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -147,12 +148,16 @@ func TestFolderNameForChannel(t *testing.T) {
 
 // fakeRunner records yt-dlp args instead of executing anything.
 type fakeRunner struct {
-	args []string
-	err  error
+	args     []string
+	err      error
+	makeFile func(args []string)
 }
 
 func (f *fakeRunner) Run(_ context.Context, args ...string) ([]byte, error) {
 	f.args = append([]string{}, args...)
+	if f.makeFile != nil {
+		f.makeFile(args)
+	}
 	return nil, f.err
 }
 
@@ -196,7 +201,7 @@ func TestDownloaderUsesGeneratedFolderUnderExistingRoot(t *testing.T) {
 		t.Fatalf("archive = %q", got)
 	}
 	joined := strings.Join(runner.args, " ")
-	for _, want := range []string{"--embed-metadata", "--embed-thumbnail", "%(uploader)s:%(meta_album)s", "%(upload_date>%Y-%m-%d)s:%(meta_date)s", "--"} {
+	for _, want := range []string{"--embed-metadata", "--embed-thumbnail", "%(uploader)s:%(meta_album)s", "%(uploader)s:%(meta_album_artist)s", "%(upload_date>%Y-%m-%d)s:%(meta_date)s", "--"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("args %q missing %s", joined, want)
 		}
@@ -240,5 +245,122 @@ func TestDownloaderRejectsBadItemAndPropagatesFailure(t *testing.T) {
 	runner.err = errors.New("exit status 1: no formats")
 	if err := d.Download(context.Background(), testItem()); err == nil {
 		t.Fatal("Download swallowed a runner failure")
+	}
+}
+
+// fakeTagStore backs the numbering fakes: tags by base name, with remux
+// updating the stored track tag like ffmpeg would.
+type fakeTagStore struct {
+	tags    map[string]map[string]string
+	remuxed []string // "name=track" in call order
+}
+
+func (s *fakeTagStore) probe(_ context.Context, path string) (map[string]string, error) {
+	tags, ok := s.tags[filepath.Base(path)]
+	if !ok {
+		return nil, errors.New("unknown file " + path)
+	}
+	out := make(map[string]string, len(tags))
+	for k, v := range tags {
+		out[k] = v
+	}
+	return out, nil
+}
+
+func (s *fakeTagStore) remux(_ context.Context, path string, track int) error {
+	name := filepath.Base(path)
+	s.remuxed = append(s.remuxed, name+"="+strconv.Itoa(track))
+	if s.tags[name] == nil {
+		s.tags[name] = map[string]string{}
+	}
+	s.tags[name]["track"] = strconv.Itoa(track)
+	s.tags[name]["album"] = podcastTitle
+	s.tags[name]["album_artist"] = channelName
+	s.tags[name]["artist"] = channelName
+	s.tags[name]["genre"] = podcastGenre
+	return nil
+}
+
+func numberingDownloader(store *fakeTagStore) *Downloader {
+	return &Downloader{
+		probeTags: store.probe,
+		retagFile: store.remux,
+		lookPath:  func(string) (string, error) { return "/usr/bin/ffprobe", nil },
+	}
+}
+
+func TestNumberTracksOldestIsOneNewestIsHighest(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"oldest.mp3", "middle.mp3", "newest.mp3"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := &fakeTagStore{tags: map[string]map[string]string{
+		"oldest.mp3": {"date": "2026-01-01", "title": "Oldest"},
+		"middle.mp3": {"date": "2026-01-03", "title": "Middle"},
+		"newest.mp3": {"date": "2026-01-05", "title": "Newest", "track": "0"},
+	}}
+	d := numberingDownloader(store)
+
+	if err := d.numberTracks(context.Background(), dir); err != nil {
+		t.Fatalf("numberTracks: %v", err)
+	}
+	want := []string{"oldest.mp3=1", "middle.mp3=2", "newest.mp3=3"}
+	if !slices.Equal(store.remuxed, want) {
+		t.Fatalf("remuxed = %v, want %v", store.remuxed, want)
+	}
+
+	// Steady state: a second pass rewrites nothing.
+	if err := d.numberTracks(context.Background(), dir); err != nil {
+		t.Fatalf("second numberTracks: %v", err)
+	}
+	if !slices.Equal(store.remuxed, want) {
+		t.Fatalf("second pass remuxed more: %v", store.remuxed)
+	}
+}
+
+func TestNumberTracksSkipsWithoutFFprobe(t *testing.T) {
+	d := &Downloader{
+		lookPath: func(string) (string, error) { return "", errors.New("not found") },
+		probeTags: func(context.Context, string) (map[string]string, error) {
+			return nil, errors.New("probe must not be called")
+		},
+	}
+	if err := d.numberTracks(context.Background(), t.TempDir()); err != nil {
+		t.Fatalf("numberTracks without ffprobe = %v, want nil (skip)", err)
+	}
+}
+
+func TestDownloadNumbersNewTrackAboveExistingOnes(t *testing.T) {
+	root := t.TempDir()
+	existing := filepath.Join(root, "elisha-long", "existing.mp3")
+	if err := os.MkdirAll(filepath.Dir(existing), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(existing, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store := &fakeTagStore{tags: map[string]map[string]string{
+		"existing.mp3":             {"date": "2026-01-01", "title": "Existing", "track": "0"},
+		"newest [AAAAAAAAAAA].mp3": {"date": "2026-01-05", "title": "Newest video"},
+	}}
+	runner := &fakeRunner{makeFile: func(args []string) {
+		for i, arg := range args {
+			if arg == "-o" && i+1 < len(args) {
+				path := filepath.Join(filepath.Dir(args[i+1]), "newest [AAAAAAAAAAA].mp3")
+				_ = os.WriteFile(path, []byte("x"), 0o644)
+			}
+		}
+	}}
+	d := &Downloader{Runner: runner, Root: root, probeTags: store.probe, retagFile: store.remux,
+		lookPath: func(string) (string, error) { return "/usr/bin/ffprobe", nil }}
+
+	if err := d.Download(context.Background(), testItem()); err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	want := []string{"existing.mp3=1", "newest [AAAAAAAAAAA].mp3=2"}
+	if !slices.Equal(store.remuxed, want) {
+		t.Fatalf("remuxed = %v, want %v (existing 0 renumbered, new track highest)", store.remuxed, want)
 	}
 }

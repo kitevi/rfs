@@ -2,12 +2,18 @@ package youtube
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/kitevi/rfs/internal/rfs"
@@ -32,6 +38,13 @@ const (
 	// channelName is the uploader every video in this feed carries; the
 	// download folder is generated from it.
 	channelName = "Elisha Long"
+
+	// podcastTitle is the show name Elisha Long publishes these audio
+	// uploads under (Apple Podcasts/Spotify), used as the Plex album.
+	// podcastGenre replaces YouTube's category tag ("Gaming") with the
+	// podcast's listed category.
+	podcastTitle = "Retardmaxx Podcast"
+	podcastGenre = "Self-Improvement"
 )
 
 // folderNameForChannel generates a flow's download folder name from its
@@ -76,6 +89,14 @@ type Downloader struct {
 	// FallbackRoot is used when Root does not exist. Empty means
 	// FallbackRoot.
 	FallbackRoot string
+
+	// probeTags and remuxTrack are the track-numbering tools; nil means
+	// ffprobe and ffmpeg. Tests inject fakes.
+	probeTags func(ctx context.Context, path string) (map[string]string, error)
+	retagFile func(ctx context.Context, path string, track int) error
+	lookPath  func(string) (string, error)
+
+	mu sync.Mutex
 }
 
 var _ rfs.AnnouncementDownloader = (*Downloader)(nil)
@@ -114,6 +135,7 @@ func (d *Downloader) Download(ctx context.Context, item rfs.ExtractedItem) error
 		// is the album and the upload day is the release date (the
 		// embedded defaults are no album and a year-only date).
 		"--parse-metadata", "%(uploader)s:%(meta_album)s",
+		"--parse-metadata", "%(uploader)s:%(meta_album_artist)s",
 		"--parse-metadata", "%(upload_date>%Y-%m-%d)s:%(meta_date)s",
 		"--download-archive", filepath.Join(dir, downloadArchiveName),
 		"-o", filepath.Join(dir, outputTemplate),
@@ -121,6 +143,9 @@ func (d *Downloader) Download(ctx context.Context, item rfs.ExtractedItem) error
 	}
 	if _, err := d.Runner.Run(ctx, args...); err != nil {
 		return fmt.Errorf("youtube: download %s: %w", id, err)
+	}
+	if err := d.numberTracks(ctx, dir); err != nil {
+		return fmt.Errorf("youtube: number tracks in %s: %w", dir, err)
 	}
 	return nil
 }
@@ -186,4 +211,181 @@ func (d *Downloader) primaryRoot() string {
 		return d.Root
 	}
 	return PrimaryRoot
+}
+
+// RenumberTracks runs the numbering sweep over the flow's folder without
+// downloading anything, so a restart renumbers tracks downloaded before
+// numbering existed (or tagged by other tools) instead of waiting for the
+// next new video. It resolves the folder exactly like a download.
+func (d *Downloader) RenumberTracks(ctx context.Context) error {
+	dir, err := d.resolveDir()
+	if err != nil {
+		return err
+	}
+	return d.numberTracks(ctx, dir)
+}
+
+// numberTracks (re)numbers the folder's MP3s chronologically: the oldest
+// track is 1 and the newest is the highest. It runs after every download,
+// so the initial newest-first batch settles into date order and later
+// downloads append at the top. Files whose embedded date is missing sort
+// by title, then name. Renumbering rewrites only files whose track tag is
+// wrong (a stream-copy remux), so a steady-state folder is read-only here.
+func (d *Downloader) numberTracks(ctx context.Context, dir string) error {
+	lookPath := d.lookPath
+	if lookPath == nil {
+		lookPath = exec.LookPath
+	}
+	if _, err := lookPath("ffprobe"); err != nil {
+		// Numbering is a tagging nicety; a host with ffmpeg but no
+		// ffprobe keeps the downloaded files rather than failing them.
+		log.Printf("youtube: ffprobe unavailable, skipping track numbering: %v", err)
+		return nil
+	}
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	probe := d.probeTags
+	if probe == nil {
+		probe = probeMP3Tags
+	}
+	var tracks []trackedFile
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".mp3") {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		tags, err := probe(ctx, path)
+		if err != nil {
+			return err
+		}
+		tracks = append(tracks, trackedFile{
+			path:        path,
+			date:        tags["date"],
+			title:       tags["title"],
+			track:       parseTrackNumber(tags["track"]),
+			album:       tags["album"],
+			albumArtist: albumArtistOf(tags),
+			artist:      tags["artist"],
+			genre:       tags["genre"],
+		})
+	}
+	sort.Slice(tracks, func(i, j int) bool {
+		if tracks[i].date != tracks[j].date {
+			return tracks[i].date < tracks[j].date
+		}
+		if tracks[i].title != tracks[j].title {
+			return tracks[i].title < tracks[j].title
+		}
+		return tracks[i].path < tracks[j].path
+	})
+
+	retag := d.retagFile
+	if retag == nil {
+		retag = retagMP3File
+	}
+	for i, f := range tracks {
+		if number := i + 1; f.needsRetag(number) {
+			if err := retag(ctx, f.path, number); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+type trackedFile struct {
+	path        string
+	date        string
+	title       string
+	track       int
+	album       string
+	albumArtist string
+	artist      string
+	genre       string
+}
+
+// needsRetag reports whether the file's Plex presentation tags differ from
+// the show's: chronological track number, Retardmaxx Podcast album,
+// channel as artist and album artist, podcast genre.
+func (f trackedFile) needsRetag(number int) bool {
+	return f.track != number || f.album != podcastTitle ||
+		f.albumArtist != channelName || f.artist != channelName ||
+		f.genre != podcastGenre
+}
+
+func albumArtistOf(tags map[string]string) string {
+	if value := tags["album_artist"]; value != "" {
+		return value
+	}
+	return tags["albumartist"]
+}
+
+// parseTrackNumber reads an ID3 TRCK value ("3" or "3/12") as its leading
+// integer; anything unreadable (including Plex's unset 0) is 0.
+func parseTrackNumber(value string) int {
+	value = strings.TrimSpace(value)
+	if head, _, ok := strings.Cut(value, "/"); ok {
+		value = head
+	}
+	number, err := strconv.Atoi(value)
+	if err != nil || number < 0 {
+		return 0
+	}
+	return number
+}
+
+// probeMP3Tags reads a file's format tags with ffprobe. Keys are lowered
+// so callers can use one spelling regardless of the muxer's case.
+func probeMP3Tags(ctx context.Context, path string) (map[string]string, error) {
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "quiet", "-show_entries", "format_tags", "-of", "json", path)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("youtube: ffprobe %s: %w", path, err)
+	}
+	var parsed struct {
+		Format struct {
+			Tags map[string]string
+		}
+	}
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		return nil, fmt.Errorf("youtube: decode ffprobe %s: %w", path, err)
+	}
+	tags := make(map[string]string, len(parsed.Format.Tags))
+	for key, value := range parsed.Format.Tags {
+		tags[strings.ToLower(key)] = value
+	}
+	return tags, nil
+}
+
+// retagMP3File rewrites one MP3's presentation tags (track, album,
+// album artist, artist, genre) via a stream-copy remux to a temp file in
+// the same directory, then renames it over the original. All streams
+// (audio + attached cover) and other tags are copied, so nothing but the
+// listed metadata changes.
+func retagMP3File(ctx context.Context, path string, track int) error {
+	tmp := path + ".tracktmp.mp3"
+	defer os.Remove(tmp) // no-op once renamed into place
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-y", "-v", "error",
+		"-i", path,
+		"-map", "0", "-c", "copy",
+		"-id3v2_version", "3",
+		"-metadata", "track="+strconv.Itoa(track),
+		"-metadata", "album="+podcastTitle,
+		"-metadata", "album_artist="+channelName,
+		"-metadata", "artist="+channelName,
+		"-metadata", "genre="+podcastGenre,
+		tmp)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("youtube: ffmpeg renumber %s: %w: %s", path, err, strings.TrimSpace(string(out)))
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("youtube: renumber %s into place: %w", path, err)
+	}
+	return nil
 }

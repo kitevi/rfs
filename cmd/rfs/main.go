@@ -131,12 +131,10 @@ func main() {
 	defer store.Close()
 
 	var ytRunner *rfs.YTDlpRunner
-	var ytRunnerIface youtube.Runner
 	if *ytDlp {
 
 		ytRunner = &rfs.YTDlpRunner{Path: *ytDlpPath}
 
-		ytRunnerIface = ytRunner
 		if *ytDlpPath != "" {
 			log.Printf("yt-dlp enabled: using %s (managed updates disabled)", *ytDlpPath)
 		} else {
@@ -145,7 +143,17 @@ func main() {
 	} else {
 		log.Printf("yt-dlp disabled: -yt-dlp=false")
 	}
-	registeredSources := sources.AllWithYTDlpRunner(ytRunnerIface)
+	var ytDownloader *youtube.Downloader
+	if ytRunner != nil {
+
+		ytDownloader = youtube.NewDownloader(ytRunner)
+	}
+	var ytDownloaderIface rfs.AnnouncementDownloader
+	if ytDownloader != nil {
+
+		ytDownloaderIface = ytDownloader
+	}
+	registeredSources := sources.AllWithDownloader(ytDownloaderIface)
 	if err := rfs.ValidateSources(registeredSources); err != nil {
 		log.Fatalf("sources: %v", err)
 	}
@@ -252,6 +260,21 @@ func main() {
 		}()
 	}
 
+	if ytDownloader != nil {
+		// Renumber on startup so tracks downloaded before numbering
+		// existed (or tagged by other tools) are corrected by a restart
+		// alone, instead of waiting for the next new video. A download
+		// racing the sweep just renumbers again when it finishes.
+		go func() {
+			sweepCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			defer cancel()
+			if err := ytDownloader.RenumberTracks(sweepCtx); err != nil {
+				log.Printf("youtube: track numbering sweep: %v", err)
+			} else {
+				log.Printf("youtube: track numbering sweep complete")
+			}
+		}()
+	}
 	if ytRunner != nil && *ytDlpPath == "" {
 		go func() {
 			loop := rfs.Loop{

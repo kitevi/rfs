@@ -20,18 +20,14 @@ func All() []rfs.Source {
 	return all(nil)
 }
 
-// AllWithYTDlpRunner returns every registered Source with YouTube downloads
-// enabled through runner. A nil runner is All.
-func AllWithYTDlpRunner(runner youtube.Runner) []rfs.Source {
-	return all(runner)
+// AllWithDownloader returns every registered Source with YouTube downloads
+// enabled through downloader (a *youtube.Downloader). A nil downloader is
+// All (the YouTube Source publishes without downloading).
+func AllWithDownloader(downloader rfs.AnnouncementDownloader) []rfs.Source {
+	return all(downloader)
 }
 
-func all(runner youtube.Runner) []rfs.Source {
-	var ytDownloader rfs.AnnouncementDownloader
-	if runner != nil {
-
-		ytDownloader = youtube.NewDownloader(runner)
-	}
+func all(ytDownloader rfs.AnnouncementDownloader) []rfs.Source {
 	return []rfs.Source{
 		{
 			ID:  "youtube-elisha-long",
