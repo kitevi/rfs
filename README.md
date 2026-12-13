@@ -33,6 +33,8 @@ By default the server listens on `:14298` and Sources poll every hour unless the
 - `/feeds/visionario.html` — HTML view of the films
 - `/feeds/citta-fiera.xml` — new films at Cine Città Fiera
 - `/feeds/citta-fiera.html` — HTML view of the films
+- `/feeds/youtube-elisha-long.xml` — new Elisha Long YouTube videos, downloaded as MP3 audio
+- `/feeds/youtube-elisha-long.html` — HTML view of the Elisha Long videos
 
 ### Private Trackers General and Arthouse & Classics
 
@@ -230,6 +232,18 @@ To verify live access and parsing without touching your database:
 RFS_TEST_CITTAFIERA_LIVE=1 go test ./internal/sources/cittafiera -run TestLive -v -count=1
 ```
 
+### Elisha Long YouTube downloads
+
+`/feeds/youtube-elisha-long.xml` (or `.html`) publishes new videos from Elisha Long's YouTube RSS feed, which carries the channel's latest fifteen videos. The first poll downloads only the newest three; later polls download each new video once, as MP3 audio converted from the best native audio stream, with title/artist/date metadata and the video thumbnail embedded (channel as album, upload day as date) for Plex. An entry is published only after its download succeeds; a failed download retries on the next poll without blocking other entries. Downloads are recorded in the folder's `.download-archive`, so a finished video is never fetched twice.
+
+Downloads go to a per-flow folder generated from the channel name (`elisha-long`), created automatically under `/home/pun/podcast_backlog` when that root exists; otherwise the same generated folder is created under `/tmp/podcast_backlog`. yt-dlp itself is a managed download in the user cache directory (`rfs/tools/yt-dlp`), SHA-256-verified against the release checksums, checked for updates at startup and every `-yt-dlp-interval` (12h by default). `-yt-dlp=false` disables downloads (the feed still publishes), and `-yt-dlp-path` uses an existing binary instead of the managed one. Conversion and cover embedding need `ffmpeg` on `PATH`; YouTube extraction may also use `deno` when present.
+
+To verify live access and parsing without touching your database:
+
+```sh
+RFS_TEST_YOUTUBE_LIVE=1 go test ./internal/sources/youtube -run TestLive -v -count=1
+```
+
 ## Fetching
 
 rfs fetches every Source, and every follow-up page a Flow asks for, with one
@@ -253,7 +267,7 @@ State is stored in a SQLite database under the OS user cache directory by defaul
 - macOS: `~/Library/Caches/rfs/rfs.sqlite`
 - Windows: `%LocalAppData%\\rfs\\rfs.sqlite`
 
-Use `-db :memory:` for a throwaway in-memory database, or `-db /path/to/rfs.sqlite` to choose a specific file. The `-interval` flag controls the default poll interval for Sources without an override. Run `go run ./cmd/rfs -h` for all flags (`-addr`, `-interval`, `-domain-spacing`, `-self-update`, `-self-update-interval`, `-self-update-timeout`, `-version`). Self-update checks run independently of source polling every 10 minutes by default, with a 30-second deadline per check.
+Use `-db :memory:` for a throwaway in-memory database, or `-db /path/to/rfs.sqlite` to choose a specific file. The `-interval` flag controls the default poll interval for Sources without an override. Run `go run ./cmd/rfs -h` for all flags (`-addr`, `-interval`, `-domain-spacing`, `-self-update`, `-self-update-interval`, `-self-update-timeout`, `-yt-dlp`, `-yt-dlp-path`, `-yt-dlp-interval`, `-version`). Self-update checks run independently of source polling every 10 minutes by default, with a 30-second deadline per check.
 
 To check that this host can read, verify and unpack the newest release, without installing it:
 

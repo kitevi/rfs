@@ -65,6 +65,12 @@ type Source struct {
 	Meta SourceMeta
 	Flow Flow
 
+	// Downloader, when non-nil, runs for each AnnouncementFlow announcement
+	// before the poll commits. A failed download quarantines the item for
+	// retry on the next poll, like a failed metadata fetch. Nil preserves
+	// the usual publish-only announcement behaviour.
+	Downloader AnnouncementDownloader
+
 	// Interval overrides the process's default poll interval when positive.
 	Interval time.Duration
 

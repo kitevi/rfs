@@ -15,6 +15,7 @@ import (
 	"github.com/kitevi/rfs/internal/sources/onepiece"
 	"github.com/kitevi/rfs/internal/sources/seadex"
 	"github.com/kitevi/rfs/internal/sources/visionario"
+	"github.com/kitevi/rfs/internal/sources/youtube"
 )
 
 // sourceCheck is what one registry entry must look like. Title and HTML
@@ -36,7 +37,7 @@ type sourceCheck struct {
 func yes() *bool { value := true; return &value }
 func no() *bool  { value := false; return &value }
 
-// TestAll pins the whole registry: the exact set of eleven Sources, each one's
+// TestAll pins the whole registry: the exact set of twelve Sources, each one's
 // URLs, metadata and capabilities, and that rfs.ValidateSources accepts it the
 // way startup does.
 func TestAll(t *testing.T) {
@@ -82,6 +83,11 @@ func TestAll(t *testing.T) {
 		"mal-stack-82158": {
 			url: malstack.PageURL(malstack.NewAnimeIPs), link: malstack.PageURL(malstack.NewAnimeIPs),
 			version: malstack.ExtractVersion, html: yes(), change: true, plain: true,
+		},
+		"youtube-elisha-long": {
+			url: youtube.PageURL, link: youtube.HumanURL,
+			title: "Elisha Long (YouTube)", version: youtube.ExtractVersion, html: no(),
+			announce: true, plain: true,
 		},
 		"mal-stack-38814": {
 			url: "https://myanimelist.net/stacks/38814", link: "https://myanimelist.net/stacks/38814",

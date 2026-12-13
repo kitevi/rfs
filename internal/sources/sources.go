@@ -11,10 +11,39 @@ import (
 	"github.com/kitevi/rfs/internal/sources/onepiece"
 	"github.com/kitevi/rfs/internal/sources/seadex"
 	"github.com/kitevi/rfs/internal/sources/visionario"
+	"github.com/kitevi/rfs/internal/sources/youtube"
 )
 
+// All returns every registered Source. Managed downloads are off: the
+// YouTube Source publishes without downloading.
 func All() []rfs.Source {
+	return all(nil)
+}
+
+// AllWithYTDlpRunner returns every registered Source with YouTube downloads
+// enabled through runner. A nil runner is All.
+func AllWithYTDlpRunner(runner youtube.Runner) []rfs.Source {
+	return all(runner)
+}
+
+func all(runner youtube.Runner) []rfs.Source {
+	var ytDownloader rfs.AnnouncementDownloader
+	if runner != nil {
+
+		ytDownloader = youtube.NewDownloader(runner)
+	}
 	return []rfs.Source{
+		{
+			ID:  "youtube-elisha-long",
+			URL: youtube.PageURL,
+			Meta: rfs.SourceMeta{
+				Title:       "Elisha Long (YouTube)",
+				Description: "New Elisha Long YouTube videos, downloaded as MP3 audio for Plex.",
+				Link:        youtube.HumanURL,
+			},
+			Flow:       youtube.Flow{},
+			Downloader: ytDownloader,
+		},
 		{
 			ID:  "citta-fiera",
 			URL: cittafiera.PageURL,

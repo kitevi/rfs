@@ -1,0 +1,244 @@
+package youtube
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/kitevi/rfs/internal/rfs"
+)
+
+func entryXML(id, title, published string) string {
+	return "<entry>" +
+		"<id>yt:video:" + id + "</id>" +
+		"<yt:videoId>" + id + "</yt:videoId>" +
+		"<yt:channelId>" + ChannelID + "</yt:channelId>" +
+		"<title>" + title + "</title>" +
+		"<link rel=\"alternate\" href=\"https://www.youtube.com/watch?v=" + id + "\"/>" +
+		"<author><name>Elisha Long</name></author>" +
+		"<published>" + published + "</published>" +
+		"<updated>" + published + "</updated>" +
+		"<media:group><media:thumbnail url=\"https://i.ytimg.com/vi/" + id + "/hqdefault.jpg\" width=\"480\" height=\"360\"/>" +
+		"<media:description>desc " + id + "</media:description></media:group>" +
+		"</entry>"
+}
+
+func samplePage() rfs.Page {
+	parts := []string{
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+		"<feed xmlns:yt=\"http://www.youtube.com/xml/schemas/2015\" xmlns:media=\"http://search.yahoo.com/mrss/\" xmlns=\"http://www.w3.org/2005/Atom\">",
+		"<yt:channelId>" + ChannelID + "</yt:channelId><title>Elisha Long</title>",
+		entryXML("AAAAAAAAAAA", "Newest video ", "2026-01-05T10:00:00+00:00"),
+		entryXML("BBBBBBBBBBB", "Second &amp; video", "2026-01-04T10:00:00+00:00"),
+		entryXML("CCCCCCCCCCC", "Third video", "2026-01-03T10:00:00+00:00"),
+		entryXML("DDDDDDDDDDD", "Fourth video", "2026-01-02T10:00:00+00:00"),
+		entryXML("EEEEEEEEEEE", "Oldest video", "2026-01-01T10:00:00+00:00"),
+		"</feed>",
+	}
+	return rfs.Page(strings.Join(parts, ""))
+}
+
+func TestExtractParsesChannelFeed(t *testing.T) {
+	items, err := (Flow{}).Extract(samplePage())
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if len(items) != 5 {
+		t.Fatalf("Extract returned %d items, want 5", len(items))
+	}
+	first := items[0]
+	if first.GUID != guidPrefix+"AAAAAAAAAAA" {
+		t.Fatalf("first GUID = %q", first.GUID)
+	}
+	if first.Link != "https://www.youtube.com/watch?v=AAAAAAAAAAA" {
+		t.Fatalf("first Link = %q", first.Link)
+	}
+	if first.Title != "Newest video" {
+		t.Fatalf("first Title = %q, want trimmed", first.Title)
+	}
+	if first.PubDate == nil || first.PubDate.Format("2006-01-02") != "2026-01-05" {
+		t.Fatalf("first PubDate = %v", first.PubDate)
+	}
+	if items[1].Title != "Second & video" {
+		t.Fatalf("entity Title = %q", items[1].Title)
+	}
+}
+
+func TestExtractSkipsMalformedEntriesAndRejectsWrongChannel(t *testing.T) {
+	page := rfs.Page("<feed xmlns=\"http://www.w3.org/2005/Atom\">" +
+		entryXML("short", "Bad id", "2026-01-05T10:00:00+00:00") +
+		entryXML("AAAAAAAAAAA", "Good", "2026-01-04T10:00:00+00:00") +
+		"</feed>")
+	items, err := (Flow{}).Extract(page)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("Extract = %d items, %v; want the one good entry", len(items), err)
+	}
+
+	wrong := strings.Replace(string(samplePage()), ChannelID, "UCwrongwrongwrongwrong1", 1)
+	if _, err := (Flow{}).Extract(rfs.Page(wrong)); err == nil {
+		t.Fatal("Extract accepted a different channel's feed")
+	}
+	if _, err := (Flow{}).Extract(rfs.Page("<feed/>")); err == nil {
+		t.Fatal("Extract accepted an empty feed")
+	}
+}
+
+func announcedGUIDs(items []rfs.ExtractedItem) []string {
+	guids := make([]string, 0, len(items))
+	for _, item := range items {
+		guids = append(guids, item.GUID)
+	}
+	return guids
+}
+
+func TestEvaluateFirstPollAnnouncesNewestThree(t *testing.T) {
+	items, err := (Flow{}).Extract(samplePage())
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision, err := (Flow{}).Evaluate(nil, items)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	want := []string{guidPrefix + "AAAAAAAAAAA", guidPrefix + "BBBBBBBBBBB", guidPrefix + "CCCCCCCCCCC"}
+	if got := announcedGUIDs(decision.Announcements); !slices.Equal(got, want) {
+		t.Fatalf("first-poll announcements = %v, want newest three %v", got, want)
+	}
+	var state checkpoint
+	if err := json.Unmarshal(decision.Checkpoint, &state); err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Seen) != 5 {
+		t.Fatalf("checkpoint seen = %v, want all five remembered", state.Seen)
+	}
+
+	newItem := items[0]
+	newItem.GUID = guidPrefix + "FFFFFFFFFFF" // eleven-char video id
+	second, err := (Flow{}).Evaluate(decision.Checkpoint, append([]rfs.ExtractedItem{newItem}, items...))
+	if err != nil {
+		t.Fatalf("second Evaluate: %v", err)
+	}
+	if got := announcedGUIDs(second.Announcements); !slices.Equal(got, []string{guidPrefix + "FFFFFFFFFFF"}) {
+		t.Fatalf("second-poll announcements = %v, want only the new video", got)
+	}
+}
+
+func TestFolderNameForChannel(t *testing.T) {
+	cases := map[string]string{
+		"Elisha Long":       "elisha-long",
+		"Some  Channel!!":   "some-channel",
+		" podcast__x ":      "podcast-x",
+		"Already-Slugged-1": "already-slugged-1",
+	}
+	for in, want := range cases {
+		if got := folderNameForChannel(in); got != want {
+			t.Errorf("folderNameForChannel(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := NewDownloader(&fakeRunner{}).Folder; got != "elisha-long" {
+		t.Errorf("NewDownloader folder = %q, want generated elisha-long", got)
+	}
+}
+
+// fakeRunner records yt-dlp args instead of executing anything.
+type fakeRunner struct {
+	args []string
+	err  error
+}
+
+func (f *fakeRunner) Run(_ context.Context, args ...string) ([]byte, error) {
+	f.args = append([]string{}, args...)
+	return nil, f.err
+}
+
+func testItem() rfs.ExtractedItem {
+	return rfs.ExtractedItem{
+		GUID:  guidPrefix + "AAAAAAAAAAA",
+		Title: "Newest video",
+		Link:  "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+	}
+}
+
+func argAfter(t *testing.T, args []string, flag string) string {
+	t.Helper()
+	for i, arg := range args {
+		if arg == flag && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	t.Fatalf("args %v have no %s value", args, flag)
+	return ""
+}
+
+func TestDownloaderUsesGeneratedFolderUnderExistingRoot(t *testing.T) {
+	root := t.TempDir()
+	primary := filepath.Join(root, "elisha-long")
+	runner := &fakeRunner{}
+	d := &Downloader{Runner: runner, Root: root, FallbackRoot: filepath.Join(t.TempDir(), "podcast_backlog")}
+	if err := d.Download(context.Background(), testItem()); err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	if got := argAfter(t, runner.args, "--audio-format"); got != "mp3" {
+		t.Fatalf("audio format = %q, want mp3 for Plex", got)
+	}
+	if got := argAfter(t, runner.args, "-o"); got != filepath.Join(primary, outputTemplate) {
+		t.Fatalf("output = %q, want under generated folder %q", got, primary)
+	}
+	if info, err := os.Stat(primary); err != nil || !info.IsDir() {
+		t.Fatalf("generated folder not created: info=%v err=%v", info, err)
+	}
+	if got := argAfter(t, runner.args, "--download-archive"); got != filepath.Join(primary, downloadArchiveName) {
+		t.Fatalf("archive = %q", got)
+	}
+	joined := strings.Join(runner.args, " ")
+	for _, want := range []string{"--embed-metadata", "--embed-thumbnail", "%(uploader)s:%(meta_album)s", "%(upload_date>%Y-%m-%d)s:%(meta_date)s", "--"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("args %q missing %s", joined, want)
+		}
+	}
+	if last := runner.args[len(runner.args)-1]; last != "https://www.youtube.com/watch?v=AAAAAAAAAAA" {
+		t.Fatalf("last arg = %q, want canonical watch URL", last)
+	}
+}
+
+func TestDownloaderFallsBackToTmpWhenRootMissing(t *testing.T) {
+	runner := &fakeRunner{}
+	fallback := filepath.Join(t.TempDir(), "podcast_backlog", "elisha-long")
+	d := &Downloader{
+		Runner:       runner,
+		Root:         filepath.Join(t.TempDir(), "podcast_backlog"),
+		FallbackRoot: filepath.Dir(fallback),
+	}
+	if err := d.Download(context.Background(), testItem()); err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	if got := argAfter(t, runner.args, "-o"); got != filepath.Join(fallback, outputTemplate) {
+		t.Fatalf("output = %q, want fallback %q", got, fallback)
+	}
+	if info, err := os.Stat(fallback); err != nil || !info.IsDir() {
+		t.Fatalf("fallback dir not created: info=%v err=%v", info, err)
+	}
+}
+
+func TestDownloaderRejectsBadItemAndPropagatesFailure(t *testing.T) {
+	runner := &fakeRunner{}
+	d := &Downloader{Runner: runner, Root: t.TempDir()}
+	bad := testItem()
+	bad.GUID = "youtube:video:short"
+	if err := d.Download(context.Background(), bad); err == nil {
+		t.Fatal("Download accepted a malformed GUID")
+	}
+	if runner.args != nil {
+		t.Fatalf("runner called for bad item: %v", runner.args)
+	}
+
+	runner.err = errors.New("exit status 1: no formats")
+	if err := d.Download(context.Background(), testItem()); err == nil {
+		t.Fatal("Download swallowed a runner failure")
+	}
+}

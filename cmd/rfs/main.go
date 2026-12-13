@@ -18,6 +18,7 @@ import (
 
 	"github.com/kitevi/rfs/internal/rfs"
 	"github.com/kitevi/rfs/internal/sources"
+	"github.com/kitevi/rfs/internal/sources/youtube"
 )
 
 func shouldEnableSelfUpdate(buildVersion string, flagEnabled bool) bool {
@@ -94,6 +95,9 @@ func main() {
 	selfUpdate := flag.Bool("self-update", true, "enable self-update checks for non-dev builds")
 	selfUpdateInterval := flag.Duration("self-update-interval", 10*time.Minute, "how often to check for a self-update")
 	selfUpdateTimeout := flag.Duration("self-update-timeout", 30*time.Second, "maximum duration of one self-update check")
+	ytDlp := flag.Bool("yt-dlp", true, "enable managed yt-dlp provisioning and YouTube downloads")
+	ytDlpPath := flag.String("yt-dlp-path", "", "path to an existing yt-dlp binary; empty uses a managed download")
+	ytDlpInterval := flag.Duration("yt-dlp-interval", 12*time.Hour, "how often to check for a yt-dlp update")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(buildInfo.String())
@@ -111,6 +115,9 @@ func main() {
 	if *selfUpdateTimeout <= 0 {
 		log.Fatalf("self-update-timeout must be positive, got %s", *selfUpdateTimeout)
 	}
+	if *ytDlpInterval <= 0 {
+		log.Fatalf("yt-dlp-interval must be positive, got %s", *ytDlpInterval)
+	}
 
 	log.Print(buildInfo.String())
 
@@ -123,7 +130,22 @@ func main() {
 	}
 	defer store.Close()
 
-	registeredSources := sources.All()
+	var ytRunner *rfs.YTDlpRunner
+	var ytRunnerIface youtube.Runner
+	if *ytDlp {
+
+		ytRunner = &rfs.YTDlpRunner{Path: *ytDlpPath}
+
+		ytRunnerIface = ytRunner
+		if *ytDlpPath != "" {
+			log.Printf("yt-dlp enabled: using %s (managed updates disabled)", *ytDlpPath)
+		} else {
+			log.Printf("yt-dlp enabled: managed download, checking for updates every %s", *ytDlpInterval)
+		}
+	} else {
+		log.Printf("yt-dlp disabled: -yt-dlp=false")
+	}
+	registeredSources := sources.AllWithYTDlpRunner(ytRunnerIface)
 	if err := rfs.ValidateSources(registeredSources); err != nil {
 		log.Fatalf("sources: %v", err)
 	}
@@ -227,6 +249,27 @@ func main() {
 					log.Printf("self-update: latest release %s, current %s; no update", event.Result.Latest, event.Result.Current)
 				}
 			}
+		}()
+	}
+
+	if ytRunner != nil && *ytDlpPath == "" {
+		go func() {
+			loop := rfs.Loop{
+				Interval:    *ytDlpInterval,
+				PollTimeout: 6 * time.Minute,
+				Poll: func(pollCtx context.Context) {
+					result, err := ytRunner.CheckForUpdate(pollCtx)
+					switch {
+					case err != nil:
+						log.Printf("yt-dlp update: %v", err)
+					case result.Applied:
+						log.Printf("yt-dlp update: installed %s over %s", result.Latest, result.Current)
+					case result.Latest != "":
+						log.Printf("yt-dlp update: latest %s, current %s; no update", result.Latest, result.Current)
+					}
+				},
+			}
+			loop.Run(ctx)
 		}()
 	}
 
