@@ -296,7 +296,7 @@ func (d *Downloader) numberTracks(ctx context.Context, dir string) error {
 			}
 		}
 	}
-	return nil
+	return renameTracksWithNumbers(tracks)
 }
 
 type trackedFile struct {
@@ -388,4 +388,65 @@ func retagMP3File(ctx context.Context, path string, track int) error {
 		return fmt.Errorf("youtube: renumber %s into place: %w", path, err)
 	}
 	return nil
+}
+
+// renameTracksWithNumbers renames the folder's MP3s to
+// "<NN> - <old name>" in chronological order. Plex's local-media scanner
+// parses the leading track number from filenames
+// (Music/Artist/Album/TrackNumber - TrackName), and several players fall
+// back to filename order, so the prefix makes the order right everywhere,
+// not only where ID3 TRCK is honoured. An existing prefix is stripped only
+// when it matches the file's current track tag, which is exactly the
+// prefix a previous sweep wrote; a title that merely starts with a number
+// is left alone. Renames go through per-file temp names so shifting
+// numbers cannot overwrite a neighbour mid-sweep.
+func renameTracksWithNumbers(tracks []trackedFile) error {
+	width := len(strconv.Itoa(len(tracks)))
+	if width < 2 {
+		width = 2
+	}
+	type rename struct{ from, to string }
+	var renames []rename
+	for i, f := range tracks {
+		base := stripOwnTrackPrefix(filepath.Base(f.path), f.track)
+		desired := filepath.Join(filepath.Dir(f.path), fmt.Sprintf("%0*d - %s", width, i+1, base))
+		if desired != f.path {
+			renames = append(renames, rename{from: f.path, to: desired})
+		}
+	}
+	if len(renames) == 0 {
+		return nil
+	}
+	tempName := func(from string) string {
+		ext := filepath.Ext(from)
+		return strings.TrimSuffix(from, ext) + ".renumber-tmp" + ext
+	}
+	for _, r := range renames {
+		if err := os.Rename(r.from, tempName(r.from)); err != nil {
+			return fmt.Errorf("youtube: rename %s aside: %w", r.from, err)
+		}
+	}
+	for _, r := range renames {
+		if err := os.Rename(tempName(r.from), r.to); err != nil {
+			return fmt.Errorf("youtube: rename %s to %s: %w", tempName(r.from), r.to, err)
+		}
+	}
+	return nil
+}
+
+// stripOwnTrackPrefix removes a leading "<n> - " from base when n is the
+// file's current track tag (> 0): the prefix a previous sweep wrote. Any
+// other leading number is part of the title and is kept.
+func stripOwnTrackPrefix(base string, track int) string {
+	if track <= 0 {
+		return base
+	}
+	head, tail, ok := strings.Cut(base, " - ")
+	if !ok {
+		return base
+	}
+	if number, err := strconv.Atoi(head); err == nil && number == track {
+		return tail
+	}
+	return base
 }

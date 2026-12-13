@@ -255,8 +255,20 @@ type fakeTagStore struct {
 	remuxed []string // "name=track" in call order
 }
 
+// fakeTagKey maps a possibly renumbered filename ("01 - oldest.mp3") back
+// to the name the test registered its tags under.
+func fakeTagKey(path string) string {
+	base := filepath.Base(path)
+	if head, tail, ok := strings.Cut(base, " - "); ok {
+		if n, err := strconv.Atoi(head); err == nil && n > 0 {
+			return tail
+		}
+	}
+	return base
+}
+
 func (s *fakeTagStore) probe(_ context.Context, path string) (map[string]string, error) {
-	tags, ok := s.tags[filepath.Base(path)]
+	tags, ok := s.tags[fakeTagKey(path)]
 	if !ok {
 		return nil, errors.New("unknown file " + path)
 	}
@@ -268,7 +280,7 @@ func (s *fakeTagStore) probe(_ context.Context, path string) (map[string]string,
 }
 
 func (s *fakeTagStore) remux(_ context.Context, path string, track int) error {
-	name := filepath.Base(path)
+	name := fakeTagKey(path)
 	s.remuxed = append(s.remuxed, name+"="+strconv.Itoa(track))
 	if s.tags[name] == nil {
 		s.tags[name] = map[string]string{}
@@ -310,8 +322,13 @@ func TestNumberTracksOldestIsOneNewestIsHighest(t *testing.T) {
 	if !slices.Equal(store.remuxed, want) {
 		t.Fatalf("remuxed = %v, want %v", store.remuxed, want)
 	}
+	for _, name := range []string{"01 - oldest.mp3", "02 - middle.mp3", "03 - newest.mp3"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("renumbered file %q missing: %v", name, err)
+		}
+	}
 
-	// Steady state: a second pass rewrites nothing.
+	// Steady state: a second pass rewrites and renames nothing.
 	if err := d.numberTracks(context.Background(), dir); err != nil {
 		t.Fatalf("second numberTracks: %v", err)
 	}
@@ -362,5 +379,10 @@ func TestDownloadNumbersNewTrackAboveExistingOnes(t *testing.T) {
 	want := []string{"existing.mp3=1", "newest [AAAAAAAAAAA].mp3=2"}
 	if !slices.Equal(store.remuxed, want) {
 		t.Fatalf("remuxed = %v, want %v (existing 0 renumbered, new track highest)", store.remuxed, want)
+	}
+	for _, name := range []string{"01 - existing.mp3", "02 - newest [AAAAAAAAAAA].mp3"} {
+		if _, err := os.Stat(filepath.Join(root, "elisha-long", name)); err != nil {
+			t.Fatalf("renumbered file %q missing: %v", name, err)
+		}
 	}
 }
