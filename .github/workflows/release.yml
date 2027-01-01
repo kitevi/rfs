@@ -3,7 +3,7 @@ name: release
 # Releases main every 2 hours if it has changed, or at once by hand: Actions tab, release,
 # Run workflow.
 #
-# Every running rfs updates itself from what this publishes (ADR 0004). So the names
+# Every running rfs updates itself from what this publishes. So the names
 # rfs_<version>_linux_<arch>.tar.gz and checksums.txt must not change, and a later version
 # must be higher: it is the UTC time of the build, YYYY.MD.HMS, without leading zeros.
 on:

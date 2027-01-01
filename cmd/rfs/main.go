@@ -109,6 +109,7 @@ func main() {
 			})
 		})
 	}
+	// The timeouts keep clients that never finish from using up every file descriptor.
 	server := &http.Server{
 		Addr:              *addr,
 		Handler:           store.Handler(append(list, problems), version),

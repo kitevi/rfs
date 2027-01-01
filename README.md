@@ -61,10 +61,4 @@ A released rfs looks for a newer release every ten minutes, installs it and rest
 
 ## Work on it
 
-`CONTEXT.md` has the words that the code uses, and `docs/adr` the decisions behind it. A Source is a function in `internal/sources` that is listed in `list.go`.
-
-`go test ./...` needs no network. To see whether every Source can still be read, run this and open `http://localhost:14298/`:
-
-```sh
-go run ./cmd/rfs -db :memory: -yt-dlp=false
-```
+[AGENTS.md](AGENTS.md) says how, for people as well as for agents. [CONTEXT.md](CONTEXT.md) has the words that the code uses.

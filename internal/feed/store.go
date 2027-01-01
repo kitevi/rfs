@@ -135,7 +135,7 @@ func (s *Store) Poll(ctx context.Context, source Source, get Getter) error {
 			continue
 		}
 		if !p.First || item.Date.IsZero() {
-			item.Date = now
+			item.Date = now // readers sort by date, and would bury what was found late
 		}
 		log.Printf("%s: new: %s", source.ID, item.Title)
 		ledger.Items = append(ledger.Items, item)

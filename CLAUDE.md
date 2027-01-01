@@ -1,3 +1,6 @@
-# Claude Code
+# CLAUDE.md
 
-This repository has no `AGENTS.md`. Read `CONTEXT.md` in the repository root before starting any work, and follow its instructions.
+See [AGENTS.md](AGENTS.md) for this repository's agent instructions.
+
+@AGENTS.md
+@CONTEXT.md
