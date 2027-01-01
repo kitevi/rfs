@@ -1,10 +1,8 @@
 version: 2
 
-# rfs self-update (ADR 0004) downloads and verifies the exact artifacts this
-# config produces: archives named rfs_<version>_<os>_<arch>.tar.gz and a
-# sha256 checksums.txt listing them. Keep these names stable — the self-update
-# tick parses checksums.txt and selects the archive matching runtime.GOOS /
-# runtime.GOARCH.
+# Every running rfs updates itself (ADR 0004) from the files that this config
+# makes: archives named rfs_<version>_<os>_<arch>.tar.gz and a checksums.txt that
+# lists them. So these names must not change.
 
 builds:
   - id: rfs
@@ -19,17 +17,10 @@ builds:
     goarch:
       - amd64
       - arm64
-    # Build metadata injected into cmd/rfs/version.go via -ldflags -X.
-    # version is the release timestamp (semver-shaped YYYY.MD.HMS) the self-update gate
-    # compares; commit/commitDate/buildDate are the verbose build info printed
-    # by `rfs -version`. Go version, OS, and arch come from the runtime, so
-    # they are not injected here.
+    # Self-update compares this version, YYYY.MD.HMS. Go records the commit itself.
     ldflags:
       - -s -w
       - -X main.version={{ .Version }}
-      - -X main.commit={{ .FullCommit }}
-      - -X main.commitDate={{ .CommitDate }}
-      - -X main.buildDate={{ .Date }}
 
 archives:
   - formats: [tar.gz]
@@ -41,7 +32,7 @@ checksum:
   algorithm: sha256
 
 release:
-  # Published (not draft) so the GitHub releases API lists it and the
-  # self-update tick can download assets. Triggered manually from the Actions
-  # tab (workflow_dispatch); the workflow creates the time-based tag.
+  # Not a draft, because GitHub serves the files of the latest published release at
+  # /releases/latest/download/, where self-update looks. Triggered manually from the
+  # Actions tab; the workflow creates the time-based tag.
   draft: false
