@@ -46,7 +46,7 @@ rfs downloads each of Elisha Long's videos as MP3 and announces it when it is th
 - The episodes are in `/home/pun/podcast_backlog/elisha-long`, or in `/tmp/podcast_backlog/elisha-long` if there is no `/home/pun/podcast_backlog`.
 - They are numbered from the oldest, as in `01 - Title [id].mp3`. Delete one after listening, and the next poll closes the gap. `.download-archive` keeps it from coming back.
 - In Plex, add `podcast_backlog` as a Music library with *Prefer local metadata* and the *Personal Media Artist* agent.
-- `ffmpeg` has to be installed. rfs downloads yt-dlp itself, and before a download it looks for a newer one, at most every 12 hours. yt-dlp may also use `deno`.
+- `ffmpeg` and `node` (22 or newer) have to be installed. `deno` will do instead of `node`. rfs downloads yt-dlp itself, and before a download it looks for a newer one, at most every 12 hours.
 - `-yt-dlp-path` uses another yt-dlp. `-yt-dlp=false` only announces the videos.
 
 ## Storage and updates
