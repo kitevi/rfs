@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/PuerkitoBio/goquery v1.14.0
+	github.com/bogem/id3v2/v2 v2.1.4
 	github.com/google/renameio/v2 v2.0.2
 	github.com/gorilla/feeds v1.2.0
 	github.com/refraction-networking/utls v1.8.2

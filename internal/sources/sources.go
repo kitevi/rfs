@@ -5,12 +5,12 @@ import (
 	"github.com/kitevi/rfs/internal/sources/acloserlisten"
 	"github.com/kitevi/rfs/internal/sources/catalog"
 	"github.com/kitevi/rfs/internal/sources/cittafiera"
-	"github.com/kitevi/rfs/internal/sources/coached"
+	oldcoached "github.com/kitevi/rfs/internal/sources/coached"
 	"github.com/kitevi/rfs/internal/sources/malstack"
-	"github.com/kitevi/rfs/internal/sources/meltzer"
+	oldmeltzer "github.com/kitevi/rfs/internal/sources/meltzer"
 	"github.com/kitevi/rfs/internal/sources/onepiece"
 	"github.com/kitevi/rfs/internal/sources/seadex"
-	"github.com/kitevi/rfs/internal/sources/visionario"
+	oldvisionario "github.com/kitevi/rfs/internal/sources/visionario"
 	"github.com/kitevi/rfs/internal/sources/youtube"
 )
 
@@ -52,26 +52,26 @@ func all(ytDownloader rfs.AnnouncementDownloader) []rfs.Source {
 		},
 		{
 			ID:  "visionario",
-			URL: visionario.PageURL,
+			URL: oldvisionario.PageURL,
 			Meta: rfs.SourceMeta{
 				Title:       "Visionario and Cinema Centrale",
 				Description: "New films at Visionario and Cinema Centrale in Udine, announced once per film.",
-				Link:        visionario.HumanURL,
+				Link:        oldvisionario.HumanURL,
 			},
-			Flow: visionario.Flow{},
+			Flow: oldvisionario.Flow{},
 		},
 		{ID: "acloserlisten", URL: acloserlisten.PageURL, Meta: rfs.SourceMeta{
 			Title: "A Closer Listen recommendations", Description: "New recommended releases, announced once per prose album name, Bandcamp album, standalone track, or YouTube video.", Link: acloserlisten.HumanURL,
 		}, Flow: acloserlisten.Flow{}},
 		{
 			ID:  "coached-essays",
-			URL: coached.PageURL,
+			URL: oldcoached.PageURL,
 			Meta: rfs.SourceMeta{
 				Title:       "Coached essays",
 				Description: "Essays by Rohan Mahtani on life and career strategy, announced once per essay.",
-				Link:        coached.HumanURL,
+				Link:        oldcoached.HumanURL,
 			},
-			Flow: coached.Flow{},
+			Flow: oldcoached.Flow{},
 		},
 		{
 			ID:  "seadex",
@@ -86,13 +86,13 @@ func all(ytDownloader rfs.AnnouncementDownloader) []rfs.Source {
 		},
 		{
 			ID:  "meltzer-5-star-matches",
-			URL: meltzer.PageURL,
+			URL: oldmeltzer.PageURL,
 			Meta: rfs.SourceMeta{
 				Title:       "Dave Meltzer 5-star wrestling matches",
 				Description: "Professional wrestling matches rated 5 or more stars by Dave Meltzer.",
-				Link:        meltzer.PageURL,
+				Link:        oldmeltzer.PageURL,
 			},
-			Flow: meltzer.Flow{},
+			Flow: oldmeltzer.Flow{},
 		},
 		{
 			ID:  "ptg",
