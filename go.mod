@@ -7,21 +7,17 @@ require (
 	github.com/bogem/id3v2/v2 v2.1.4
 	github.com/google/renameio/v2 v2.0.2
 	github.com/gorilla/feeds v1.2.0
-	github.com/refraction-networking/utls v1.8.2
-	golang.org/x/net v0.65.0
 	modernc.org/sqlite v1.64.0
 )
 
 require (
-	github.com/andybalholm/brotli v1.3.0 // indirect
 	github.com/andybalholm/cascadia v1.3.5 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.2.1 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	modernc.org/libc v1.83.2 // indirect

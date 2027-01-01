@@ -39,7 +39,7 @@ type page struct {
 
 // NewClient returns a Client that leaves this much time between requests to one host.
 func NewClient(spacing time.Duration) *Client {
-	return &Client{http: http.Client{Transport: newChromeTransport(), Timeout: 30 * time.Second}, spacing: spacing, hosts: map[string]*host{}}
+	return &Client{http: http.Client{Timeout: 30 * time.Second}, spacing: spacing, hosts: map[string]*host{}}
 }
 
 func (c *Client) host(name string) *host {
