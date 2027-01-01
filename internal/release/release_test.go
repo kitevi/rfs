@@ -25,9 +25,17 @@ func serve(t *testing.T, files map[string]string) *[]string {
 	asked := new([]string)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := path.Base(r.URL.Path)
+		if r.URL.Path == "/releases/latest/download/"+name { // GitHub redirects twice
+			http.Redirect(w, r, "/releases/download/"+name, http.StatusFound)
+			return
+		}
+		if r.URL.Path == "/releases/download/"+name {
+			http.Redirect(w, r, "/"+name, http.StatusFound)
+			return
+		}
 		*asked = append(*asked, name)
 		switch {
-		case files == nil || !strings.HasPrefix(r.URL.Path, "/releases/latest/download/"):
+		case files == nil:
 			http.NotFound(w, r)
 		case name == rfs.sums || name == ytdlp.sums:
 			w.Write([]byte(list))
