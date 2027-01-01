@@ -8,7 +8,7 @@ rfs watches a set of hardcoded web resources and serves each one as its own RSS 
 go run ./cmd/rfs
 ```
 
-rfs listens on `:14298` and reads every Source once an hour. `/` lists the feeds. Each is at `/feeds/ID.xml` for a reader and at `/feeds/ID.html` for a browser.
+It builds on Linux and macOS, not on Windows. rfs listens on `:14298` and reads every Source once an hour. `/` lists the feeds. Each is at `/feeds/ID.xml` for a reader and at `/feeds/ID.html` for a browser.
 
 | ID | What it announces |
 |---|---|
