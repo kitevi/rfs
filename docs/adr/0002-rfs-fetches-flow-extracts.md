@@ -3,9 +3,9 @@
 rfs fetches every page a feed is built from and hands the bytes to the
 Source's Flow. A Flow performs no IO. It turns bytes into items and, when it
 needs more, names the URLs rfs should fetch next: further collection pages,
-identity pages, metadata queries and item pages. Every request goes through
-one client, so politeness, bounds and access live in one place, and every Flow
-is a pure function tested against saved response bodies.
+identity pages, metadata queries, item pages and a fallback page. Every request
+goes through one client, so politeness, bounds and access live in one place,
+and every Flow is a pure function tested against saved response bodies.
 
 This record also holds what 0005 (Flows decode page bytes) and the fetching
 half of 0012 used to.
@@ -34,6 +34,14 @@ half of 0012 used to.
   bursting. HTTP 429 and 503 back the domain off by Retry-After, or by a delay
   doubling from a minute to an hour without one. Any other failure keeps the
   normal spacing, so a layout change does not delay the retry that fixes it.
+- **An announcement Flow may name a fallback page.** YouTube's feed server
+  fails in streaks, mostly with a 503 that names no Retry-After, while the
+  channel's own page keeps working. When such a Source's page fails, is
+  throttled or cannot be extracted, rfs reads the fallback page once, in the
+  domain's next slot. If that works, the poll goes on and nothing backs off; if
+  not, the first failure stands. Only the checkpoint (0010) makes this safe: a
+  projection or change feed would report a page that lists more, or says less,
+  as changes.
 - **rfs names itself over Chrome's TLS handshake.** Every request carries rfs's
   User-Agent. The connection opens with Chrome's ClientHello (uTLS), because
   CDNs challenge Go's own handshake whatever the request says, and the

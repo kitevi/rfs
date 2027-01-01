@@ -108,7 +108,7 @@ func (p Poller) Poll(ctx context.Context, source Source) (PollResult, error) {
 
 	fetchResult, err := p.Fetcher.Fetch(ctx, source.URL, requestCache)
 	if err != nil {
-		return PollResult{}, err
+		return p.pollFallback(ctx, source, cache, err)
 	}
 
 	// A 304 re-derives nothing, so preserve the stored version (it still
@@ -126,7 +126,7 @@ func (p Poller) Poll(ctx context.Context, source Source) (PollResult, error) {
 		}
 		return PollResult{Status: PollUnchanged}, nil
 	case FetchThrottled:
-		return PollResult{Status: PollThrottled, RetryAfter: fetchResult.RetryAfter}, nil
+		return p.pollFallback(ctx, source, cache, &fetchThrottle{fetchResult.RetryAfter})
 	case FetchModified:
 		if fetchResult.Page == nil {
 			return PollResult{}, fmt.Errorf("poll %s: modified fetch returned no page", source.ID)
@@ -137,7 +137,7 @@ func (p Poller) Poll(ctx context.Context, source Source) (PollResult, error) {
 
 	extracted, err := p.extractObservation(ctx, source, fetchResult.Page)
 	if err != nil {
-		return pollFailure(err)
+		return p.pollFallback(ctx, source, cache, err)
 	}
 
 	if announcement, ok := source.Flow.(AnnouncementFlow); ok {

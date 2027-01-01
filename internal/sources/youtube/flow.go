@@ -7,16 +7,22 @@
 // freeze the feed; a feed with no usable entries, or for a different
 // channel, fails the poll.
 //
+// YouTube's feed server fails in streaks, mostly with 503, so rfs then reads
+// the channel's videos page instead (page.go). It lists about thirty videos,
+// without descriptions or dates.
+//
 // The first observation announces only the newest three videos, so starting
 // rfs does not download the feed's whole fifteen-video window; every other
 // video in the window is checkpointed as seen. Later observations announce
-// each video the checkpoint has not seen. Downloading the announced videos
-// is the Downloader's job, not this Flow's: Flows perform no IO (ADR 0002).
+// each video the checkpoint has not seen, unless it is older than all the
+// seen ones. Downloading the announced videos is the Downloader's job, not
+// this Flow's: Flows perform no IO (ADR 0002).
 package youtube
 
 import (
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -60,7 +66,7 @@ var videoIDPattern = regexp.MustCompile("^[A-Za-z0-9_-]{11}$")
 // Flow extracts new videos from a channel RSS feed and decides which are new.
 type Flow struct{}
 
-var _ rfs.AnnouncementFlow = Flow{}
+var _ rfs.FallbackFlow = Flow{}
 
 // Version reports the derivation version for this Flow.
 func (Flow) Version() int { return ExtractVersion }
@@ -129,39 +135,46 @@ func (Flow) Extract(page rfs.Page) ([]rfs.ExtractedItem, error) {
 }
 
 // entryItem converts one Atom entry to an item, reporting whether it was
-// usable. The canonical watch URL is rebuilt from the validated video id
-// rather than trusting the entry's link.
+// usable.
 func entryItem(entry atomEntry) (rfs.ExtractedItem, bool) {
 	id := entry.VideoID
 	if id == "" {
 		id = strings.TrimPrefix(entry.ID, "yt:video:")
 	}
-	if !videoIDPattern.MatchString(id) {
-		return rfs.ExtractedItem{}, false
-	}
-	title := strings.Join(strings.Fields(entry.Title), " ")
-	if title == "" {
+	item, ok := videoItem(id, entry.Title)
+	if !ok {
 		return rfs.ExtractedItem{}, false
 	}
 	published, err := time.Parse(time.RFC3339, strings.TrimSpace(entry.Published))
 	if err != nil {
 		return rfs.ExtractedItem{}, false
 	}
+	item.Description = strings.TrimSpace(entry.Group.Description)
+	item.PubDate = &published
+	return item, true
+}
+
+// videoItem names one video the same way whether the feed or the channel page
+// listed it, reporting whether its id and title are usable. The canonical
+// watch URL is rebuilt from the validated id rather than trusting a link.
+func videoItem(id, title string) (rfs.ExtractedItem, bool) {
+	title = strings.Join(strings.Fields(title), " ")
+	if !videoIDPattern.MatchString(id) || title == "" {
+		return rfs.ExtractedItem{}, false
+	}
 	return rfs.ExtractedItem{
-		GUID:        guidPrefix + id,
-		Title:       title,
-		Link:        "https://www.youtube.com/watch?v=" + id,
-		Description: strings.TrimSpace(entry.Group.Description),
-		PubDate:     &published,
+		GUID:  guidPrefix + id,
+		Title: title,
+		Link:  "https://www.youtube.com/watch?v=" + id,
 	}, true
 }
 
 // Evaluate decides which observed videos are new. The first observation
 // (no checkpoint) announces only the newest initialAnnouncements videos and
 // remembers the whole window, so a fresh install downloads a small backlog
-// instead of fifteen videos. Later observations announce every video the
-// checkpoint has not seen. The returned checkpoint always remembers every
-// GUID in the observation.
+// instead of fifteen videos. Later observations announce what newVideos
+// finds. The returned checkpoint always remembers every GUID in the
+// observation.
 func (Flow) Evaluate(raw json.RawMessage, current []rfs.ExtractedItem) (rfs.AnnouncementDecision, error) {
 	first := len(raw) == 0
 	seen := make(map[string]bool)
@@ -198,10 +211,9 @@ func (Flow) Evaluate(raw json.RawMessage, current []rfs.ExtractedItem) (rfs.Anno
 		count := min(initialAnnouncements, len(newest))
 		announcements = newest[:count]
 	} else {
-		for _, item := range current {
-			if !seen[item.GUID] {
-				announcements = append(announcements, item)
-			}
+		var err error
+		if announcements, err = newVideos(current, seen); err != nil {
+			return rfs.AnnouncementDecision{}, err
 		}
 	}
 
@@ -215,6 +227,36 @@ func (Flow) Evaluate(raw json.RawMessage, current []rfs.ExtractedItem) (rfs.Anno
 		return rfs.AnnouncementDecision{}, fmt.Errorf("youtube: encode checkpoint: %w", err)
 	}
 	return rfs.AnnouncementDecision{Checkpoint: encoded, Announcements: announcements}, nil
+}
+
+// newVideos returns the videos the checkpoint has not seen, newest first like
+// current. One listed below every seen video is older than all of them and
+// not new: the channel page goes back further than the feed, and a deletion
+// makes room for an older video in the feed. One listed between seen videos is
+// new, because a failed download leaves it unseen while later ones publish.
+//
+// A feed without any seen video means they are all new. The channel page
+// cannot say that, since its undated videos could be any age, so it fails.
+func newVideos(current []rfs.ExtractedItem, seen map[string]bool) ([]rfs.ExtractedItem, error) {
+	oldestSeen := -1
+	for i, item := range current {
+		if seen[item.GUID] {
+			oldestSeen = i
+		}
+	}
+	if oldestSeen < 0 {
+		if slices.ContainsFunc(current, func(item rfs.ExtractedItem) bool { return item.PubDate == nil }) {
+			return nil, errors.New("youtube: the channel page lists no video seen before")
+		}
+		oldestSeen = len(current)
+	}
+	var fresh []rfs.ExtractedItem
+	for _, item := range current[:oldestSeen] {
+		if !seen[item.GUID] {
+			fresh = append(fresh, item)
+		}
+	}
+	return fresh, nil
 }
 
 // decodeCheckpoint reads a stored checkpoint, rejecting a schema version
