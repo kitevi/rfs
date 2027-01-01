@@ -37,9 +37,10 @@ func (pod *Podcast) Download(ctx context.Context, link string) error {
 		return err
 	}
 	output, err := exec.CommandContext(ctx, pod.YTDLP,
-		"--ignore-config", "--no-playlist", "--quiet", "--no-warnings",
-		// Its default client, visionos, often gets a 403: https://github.com/yt-dlp/yt-dlp/issues/18323
-		"--extractor-args", "youtube:player_client=default,ios_producer,-visionos",
+		"--ignore-config", "--no-playlist", "--quiet",
+		// YouTube answers many downloads with a 403, above all those of yt-dlp's default client,
+		// visionos: https://github.com/yt-dlp/yt-dlp/issues/18323. So take a format that works.
+		"--extractor-args", "youtube:player_client=default,ios_producer,-visionos", "--check-formats",
 		"--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0",
 		"--embed-thumbnail", "--embed-metadata",
 		"--parse-metadata", "%(upload_date>%Y-%m-%d)s:%(meta_date)s",
