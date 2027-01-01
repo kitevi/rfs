@@ -3,6 +3,8 @@ module github.com/kitevi/rfs
 go 1.27.5
 
 require (
+	github.com/PuerkitoBio/goquery v1.14.0
+	github.com/gorilla/feeds v1.2.0
 	github.com/refraction-networking/utls v1.8.2
 	golang.org/x/net v0.65.0
 	modernc.org/sqlite v1.64.0
@@ -10,6 +12,7 @@ require (
 
 require (
 	github.com/andybalholm/brotli v1.3.0 // indirect
+	github.com/andybalholm/cascadia v1.3.5 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
