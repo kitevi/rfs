@@ -382,7 +382,7 @@ func TestMALStack(t *testing.T) {
 	r.finds(page(2, card(2, "Sekiro: No Defeat", ""), card(1, "Agami", "Old\n notes."))) // no news
 	agami := r.finds(page(2, card(1, "Agami", "Old notes.<br />\n<br />\n See <a href=\"https://x.example/\">this</a>."), card(3, "Hyouka", "")),
 		"Agami", "Added: Hyouka", "Removed: Sekiro: No Defeat")[0]
-	if want := `<h3>Notes</h3><pre style="white-space:pre-wrap"><span style="color:#067647">+ See this (https://x.example/).</span>
+	if want := `<h3>Notes</h3><pre style="white-space:pre-wrap"><ins style="text-decoration:none">+ See this (https://x.example/).</ins>
 </pre>`; string(agami.Body) != want || agami.Link != "https://myanimelist.net/anime/1" || !regexp.MustCompile(`^mal-stack-82158:\d{10}:1$`).MatchString(agami.GUID) {
 		t.Errorf("%+v", agami)
 	}

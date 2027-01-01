@@ -27,27 +27,29 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.}}</title>
 <style>
-body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; overflow-wrap: anywhere; }
+body { font: 1rem/1.5 system-ui, sans-serif; max-width: 45rem; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; background: #fff; overflow-wrap: anywhere; }
 h1 { font-size: 1.5rem; margin: 0; }
-h2 { font-size: 1rem; font-weight: 600; margin: 0; }
+h2, h3 { font-size: 1rem; font-weight: 600; margin: 0; }
+pre { font: inherit; }
+del { color: #b42318; }
+ins { color: #067647; }
 a { color: #1a56db; display: inline-block; min-width: 24px; min-height: 24px; }
 a:focus-visible { outline: 3px solid #1a56db; outline-offset: 2px; }
 ul { list-style: none; padding: 0; }
 li { padding: 0.75rem 0; border-bottom: 1px solid #eee; }
 .meta, footer { color: #666; font-size: 0.9rem; margin: 0.25rem 0; }
-.problem { color: #b42318; font-size: 0.9rem; margin: 0.25rem 0; }
+.problem { color: #b42318; font-size: 0.9rem; margin: 0.25rem 0; white-space: pre-line; }
 </style>
 </head>
 <body>
-<main id="main">
+<main>
 <h1>{{.}}</h1>{{end}}
 
 {{define "problems"}}
 {{range .Problems}}<p class="problem">{{.What}} since {{day .Since}}: {{.Error}}</p>
 {{end}}{{end}}
 
-{{define "index"}}{{template "head" "rfs"}}
-<p class="meta">Feeds served by rfs.</p>
+{{define "index"}}{{template "head" "Feeds served by rfs"}}
 <ul role="list">
 {{range .Feeds}}<li>
 <h2><a href="/feeds/{{.ID}}.html">{{.Title}}</a></h2>
@@ -56,18 +58,18 @@ li { padding: 0.75rem 0; border-bottom: 1px solid #eee; }
 </li>
 {{end}}</ul>
 </main>
-<footer>{{.Version}}</footer>
+<footer>Version {{.Version}}</footer>
 </body>
 </html>
 {{end}}
 
 {{define "feed"}}{{template "head" .Title}}
-<p class="meta">{{.Description}} <a href="{{.Link}}" aria-label="Source page for {{.Title}}">Source</a> · <a href="/feeds/{{.ID}}.xml" aria-label="RSS feed for {{.Title}}">RSS</a></p>
+<p class="meta">{{.Description}} <a href="{{.Link}}" aria-label="Source page for {{.Title}}">Source</a> · <a href="/feeds/{{.ID}}.xml" aria-label="RSS feed for {{.Title}}">RSS</a> · <a href="/">All feeds</a></p>
 {{template "problems" .}}
 <ul role="list">
-{{range .Items}}<li>
+{{range .Items}}<li lang="{{or $.Lang "en"}}">
 <h2><a href="{{.Link}}">{{.Title}}</a></h2>
-<p class="meta">{{day .Date}}</p>
+<p class="meta" lang="en">{{day .Date}}</p>
 <div>{{.Body}}</div>
 </li>
 {{else}}<li class="meta">No items yet.</li>

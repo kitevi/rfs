@@ -34,11 +34,12 @@ type sectionChange struct {
 	Removed, Added []string
 }
 
+// changeBody sets no colors, because the background of a feed reader may be dark.
 var changeBody = template.Must(template.New("").Parse(
 	`{{with .Image}}<img src="{{.}}" alt="" width="100">{{end}}` +
 		`{{range .Sections}}<h3>{{.Name}}</h3><pre style="white-space:pre-wrap">` +
-		`{{range .Removed}}<span style="color:#b42318">- {{.}}</span>{{"\n"}}{{end}}` +
-		`{{range .Added}}<span style="color:#067647">+ {{.}}</span>{{"\n"}}{{end}}</pre>{{end}}`))
+		`{{range .Removed}}<del style="text-decoration:none">- {{.}}</del>{{"\n"}}{{end}}` +
+		`{{range .Added}}<ins style="text-decoration:none">+ {{.}}</ins>{{"\n"}}{{end}}</pre>{{end}}`))
 
 // changes returns an Item for every part that is new, gone or different. The first poll
 // only remembers the parts. describe may improve the title and add an image.

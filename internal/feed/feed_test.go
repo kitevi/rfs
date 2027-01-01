@@ -268,6 +268,7 @@ func TestPages(t *testing.T) {
 func TestPagesAreAccessible(t *testing.T) {
 	store := open(t)
 	source := finds(Item{GUID: "a", Title: "A & B", Link: "https://example.com/a", Body: template.HTML("<h3>Best</h3>"), Date: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)})
+	source.Lang = "it"
 	if err := store.Poll(t.Context(), source, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -318,6 +319,13 @@ func TestPagesAreAccessible(t *testing.T) {
 	get("/feeds/s.html").Find("h1, h2, h3").Each(func(_ int, h *goquery.Selection) { headings = append(headings, goquery.NodeName(h)) })
 	if got := strings.Join(headings, " "); got != "h1 h2 h3" {
 		t.Errorf("feed headings are %q, want h1 h2 h3", got)
+	}
+	feed := get("/feeds/s.html")
+	if feed.Find(`a[href="/"]`).Length() != 1 {
+		t.Error("the feed has no link to the index")
+	}
+	if feed.Find(`li[lang="it"] h2`).Length() != 1 || feed.Find(`li [lang="en"]`).Text() != "31 December 2026" {
+		t.Error("the feed does not say that its Item is Italian, and its date English")
 	}
 }
 

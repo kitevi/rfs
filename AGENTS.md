@@ -38,6 +38,7 @@ GitHub releases main every two hours if it has changed, and rfs on the server in
 - A Flow that compares a list reads all of it or fails. A missing page would look like removals.
 - A Flow that changes what it remembers changes the key too, and starts afresh.
 - Text from a page comes from a stranger. Make HTML only with `html/template` or `feed.Text`, which escape it.
+- The pages have to work on a phone, with large type and with a screen reader. Bodies set no colors, because a reader's background may be dark.
 - Flows fetch through the Poll, so that one client keeps its distance from every host.
 - rfs says who it is. It does not pose as a browser, solve challenges or run a page's scripts. If a site turns Go's TLS handshake away whatever the request says, revert `9f36e35`, which removed the imitation of Chrome's.
 - The less code of our own, the better. Look in the standard library and for a maintained module before you write a helper.

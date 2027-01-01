@@ -22,6 +22,7 @@ type Source struct {
 	Title       string
 	Description string
 	Link        string // where people read it
+	Lang        string // of its Items, if that is not English
 	Keep        int    // how many Items the feed holds; 0 is all of them
 	Flow        Flow
 }

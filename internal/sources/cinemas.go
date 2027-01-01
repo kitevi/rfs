@@ -42,6 +42,7 @@ func visionario() feed.Source {
 		Title:       "Visionario and Cinema Centrale",
 		Description: "New films at Visionario and Cinema Centrale in Udine, announced once per film.",
 		Link:        "https://visionario.movie/",
+		Lang:        "it",
 		Flow: func(p *feed.Poll) ([]feed.Item, error) {
 			list, err := p.HTML(films)
 			if err != nil {
@@ -95,6 +96,7 @@ func cittaFiera() feed.Source {
 		Title:       "Cine Città Fiera",
 		Description: "New films at Cine Città Fiera in Udine, announced once the first screening is within two weeks.",
 		Link:        site + "programmazione/",
+		Lang:        "it",
 		Flow: func(p *feed.Poll) ([]feed.Item, error) {
 			list, err := p.HTML(site)
 			if err != nil {
