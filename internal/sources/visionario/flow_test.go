@@ -144,22 +144,21 @@ func TestReleaseWithoutAnOpeningDateFails(t *testing.T) {
 	}
 }
 
-func TestUnrecognizedBadgeFails(t *testing.T) {
-	item := rfs.ExtractedItem{GUID: guidPrefix + "primetime", Title: "Primetime", Link: filmURL("primetime")}
-	page := filmPage("rassegna visionario", "dal 16 Ott 2026", "Visionario")
-	if _, err := (Flow{}).ResolveIdentity(page, item); err == nil || !strings.Contains(err.Error(), "unrecognized badge") {
-		t.Fatalf("error = %v, want an unrecognized badge", err)
-	}
-}
-
-func TestNuovoCinemaCentraleBadgeIsARelease(t *testing.T) {
-	item := rfs.ExtractedItem{GUID: guidPrefix + "exit-eight", Title: "Exit eight", Link: filmURL("exit-eight")}
-	resolved, err := (Flow{}).ResolveIdentity(filmPage("nuovo cinema centrale", "dal 12 Dic 2026", "Centrale"), item)
-	if err != nil {
-		t.Fatalf("resolve: %v", err)
-	}
-	if !strings.Contains(resolved.Metadata, kindRelease) || !strings.Contains(resolved.Metadata, "dal 12 Dic 2026") {
-		t.Fatalf("note = %s, want a release opening dal 12 Dic 2026", resolved.Metadata)
+func TestOnlyAnEventoBadgeIsNotARelease(t *testing.T) {
+	item := rfs.ExtractedItem{GUID: guidPrefix + "werwulf", Title: "Werwulf", Link: filmURL("werwulf")}
+	for badge, kind := range map[string]string{
+		"visionario":            kindRelease,
+		"nuovo cinema centrale": kindRelease,
+		"rassegna visionario":   kindRelease,
+		"evento visionario":     kindEvent,
+	} {
+		resolved, err := (Flow{}).ResolveIdentity(filmPage(badge, "dal 01 Gen 2027", "Visionario"), item)
+		if err != nil {
+			t.Fatalf("resolve %q: %v", badge, err)
+		}
+		if !strings.Contains(resolved.Metadata, kind) {
+			t.Errorf("badge %q: note = %s, want %s", badge, resolved.Metadata, kind)
+		}
 	}
 }
 

@@ -188,15 +188,14 @@ Visionario; a showtime row that names Centrale is included in the description
 when one appears.
 
 The first successful poll remembers every film already on the archive page and
-publishes nothing. Later polls announce each new film page once. A prima
-visione or anteprima is an item. An evento is remembered and left unpublished.
+publishes nothing. Later polls announce each new film page once, whatever its
+badge says, except an evento, which is remembered and left unpublished.
 The item link is the film page. The description carries the opening date and
 any hall named on that page, for example `dal 15 Ott 2026, Visionario`. The
 feed date is when rfs first saw the page.
 
-A film page that is not a release or an event, or a release page with no
-opening date, is quarantined: the other films in the same poll still publish and
-the unreadable film is retried on the next poll. The homepage day switcher is
+A film page with no opening date is quarantined: the other films in the same poll
+still publish and the unreadable film is retried on the next poll. The homepage day switcher is
 not used. The archive's first page holds about ten films, so a multi-day outage
 can let a film scroll off before the next poll.
 

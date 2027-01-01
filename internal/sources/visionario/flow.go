@@ -9,10 +9,9 @@
 //
 // The first complete observation remembers every film on the page and
 // publishes nothing. Later observations announce films that were not on
-// that page, after reading each new film page. A prima visione or anteprima
-// is announced once. An evento is remembered and left unpublished. The
-// opening date stays in the description; the feed date is when rfs first
-// saw the page.
+// that page, after reading each new film page. An evento is remembered and left
+// unpublished; a film with any other badge is announced once. The opening date
+// stays in the description; the feed date is when rfs first saw the page.
 package visionario
 
 import (
@@ -289,8 +288,8 @@ func observedFilms(items []rfs.ExtractedItem) ([]observed, error) {
 }
 
 // classifyPage reads a film page into the note Evaluate consumes. A release
-// without an opening date, or a badge that is neither a release nor an event,
-// fails the poll so a layout change is not published as a film.
+// without an opening date is an error, so a layout change is not published as a
+// film.
 func classifyPage(page rfs.Page) (filmNote, error) {
 	doc, err := rfs.ParseHTML(page)
 	if err != nil {
@@ -300,10 +299,7 @@ func classifyPage(page rfs.Page) (filmNote, error) {
 	if err != nil {
 		return filmNote{}, err
 	}
-	kind, err := classifyBadge(badge)
-	if err != nil {
-		return filmNote{}, err
-	}
+	kind := classifyBadge(badge)
 	opening, err := openingFrom(doc)
 	if err != nil {
 		return filmNote{}, err
@@ -318,17 +314,13 @@ func classifyPage(page rfs.Page) (filmNote, error) {
 	return note, nil
 }
 
-func classifyBadge(badge string) (string, error) {
-	switch {
-	// "nuovo cinema centrale" is the badge for a film opening at Cinema
-	// Centrale; it carries an opening date like a Visionario release.
-	case strings.Contains(badge, "prima visione"), strings.Contains(badge, "anteprima"), strings.Contains(badge, "nuovo cinema centrale"):
-		return kindRelease, nil
-	case strings.Contains(badge, "evento"):
-		return kindEvent, nil
-	default:
-		return "", fmt.Errorf("visionario: unrecognized badge %q", badge)
+// classifyBadge knows only the badge of an event. The cinema keeps inventing
+// others: "nuovo cinema centrale", or just "visionario".
+func classifyBadge(badge string) string {
+	if strings.Contains(badge, "evento") {
+		return kindEvent
 	}
+	return kindRelease
 }
 
 func badgeFrom(doc *html.Node) (string, error) {
