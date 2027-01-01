@@ -204,7 +204,7 @@ func TestCittaFiera(t *testing.T) {
 		}
 		return page
 	}
-	pages := site{home: "<a href='/'>Home</a>" + link(1, "Uno") + link(2, "Due") + link(3, "Tre") + link(4, "Anteprima - Uno")}
+	pages := site{home: "<a href='/'>Home</a>" + link(1, "Uno") + link(2, "Due") + link(3, "Tre") + link(4, "Anteprima - Uno") + link(5, "")}
 	for id, page := range []string{1: film(20, 3, 9), 2: film(15), 3: film(), 4: film(1)} {
 		pages[fmt.Sprintf("%sscheda-film/?id_pro=%d", home, id)] = page
 	}
@@ -349,11 +349,18 @@ Releases
 		t.Errorf("%+v\n got %s\nwant %s", slime, got, want)
 	}
 	r.finds(pages)
-	r.fails(records(3, []object{entry(1, "", "", "")}, []object{entry(2, "", "", "")}), "read 2 of 3 entries")
+	shrinking := records(2, []object{entry(1, "", "", "")}, []object{entry(2, "", "", "")})
+	for url, page := range shrinking {
+		if strings.HasSuffix(url, "page=1") {
+			shrinking[url] = strings.Replace(page, `"totalItems":2`, `"totalItems":3`, 1)
+		}
+	}
+	r.fails(shrinking, "read 2 of 3 entries")
 	r.fails(records(2, []object{entry(1, "", "", ""), entry(1, "", "", "")}), "share an ID")
 	r.fails(records(1, []object{entry(1, "", "", "", torrent("x", "Moxie", nil))}), "no rank")
 	r.fails(records(1, []object{entry(1, "", "", "", torrent("x", "", true))}), "no group")
 	r.fails(records(1, []object{{"alID": 1, "trs": []string{"x"}}}), "lacks some")
+	r.fails(records(1, []object{{"alID": 1}}), "lacks some")
 }
 
 // plain is what changed without the markup.
@@ -367,7 +374,7 @@ func TestMALStack(t *testing.T) {
 		return fmt.Sprintf(`<div class="seasonal-anime js-seasonal-anime"><h2><a href="https://myanimelist.net/anime/%d/X" class="link-title">%s</a></h2><div class="intro"> %s </div></div>`, id, title, notes)
 	}
 	page := func(says int, cards ...string) site {
-		return site{stack: fmt.Sprintf(`<meta property="og:description" content="MyAnimeList - Interest Stacks - %d Entries, 471 Restacks">
+		return site{stack: fmt.Sprintf(`<meta property="og:description" content="My top 10 Entries - MyAnimeList - Interest Stacks - %d Entries, 471 Restacks">
 			<div class="content-left stacks-detail"><div class="list-anime-list">%s</div></div>`, says, strings.Join(cards, ""))}
 	}
 	r := read(t, malStack("82158", "Shows"))
@@ -383,7 +390,9 @@ func TestMALStack(t *testing.T) {
 		t.Errorf("%+v", hyouka)
 	}
 	r.fails(page(3, card(1, "Agami", ""), card(3, "Hyouka", "")), "found 2 anime")
-	r.fails(site{stack: strings.ReplaceAll(page(1, card(1, "Agami", ""))[stack], "/anime/", "/manga/")}, `no link to the anime "Agami"`)
+	for _, part := range []string{"/anime/", "intro"} {
+		r.fails(site{stack: strings.ReplaceAll(page(1, card(1, "Agami", ""))[stack], part, "x")}, `cannot read the card of "Agami"`)
+	}
 }
 
 func TestMeltzer(t *testing.T) {

@@ -86,8 +86,9 @@ func TestAnItemWaitsUntilItCanBePublished(t *testing.T) {
 		stuck := Item{GUID: "a", Title: "A", Err: errors.New("no date")}
 		for range 3 {
 			known := Item{GUID: "bb", Title: "BB", Aliases: []string{"b"}, Err: errors.New("no date")}
-			nameless := Item{GUID: "n", Err: errors.New("no title")}
-			if err := store.Poll(t.Context(), finds(stuck, Item{GUID: "b", Title: "B"}, known, nameless), nil); err != nil {
+			// A page that changes can hide the titles. Then a name made from the title means nothing.
+			old, nameless := Item{GUID: "bb", Aliases: []string{"title:"}}, Item{GUID: "n", Aliases: []string{"title:"}}
+			if err := store.Poll(t.Context(), finds(stuck, Item{GUID: "b", Title: "B"}, known, old, nameless), nil); err != nil {
 				t.Fatal(err)
 			}
 			time.Sleep(24 * time.Hour)
@@ -95,7 +96,7 @@ func TestAnItemWaitsUntilItCanBePublished(t *testing.T) {
 		if got := published(store); got != "B 00-01-01" {
 			t.Errorf("published %s", got)
 		}
-		if got := fmt.Sprint(store.Ledger("s").Waiting); got != "map[a:{A 2000-01-01 00:00:00 +0000 UTC no date} n:{n 2000-01-01 00:00:00 +0000 UTC no title}]" {
+		if got := fmt.Sprint(store.Ledger("s").Waiting); got != "map[a:{A 2000-01-01 00:00:00 +0000 UTC no date} n:{n 2000-01-01 00:00:00 +0000 UTC it has no title}]" {
 			t.Errorf("waiting: %s", got)
 		}
 		stuck.Err = nil

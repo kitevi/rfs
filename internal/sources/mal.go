@@ -10,7 +10,7 @@ import (
 
 var (
 	animeLink  = regexp.MustCompile(`^(?:https?://myanimelist\.net)?/anime/(\d+)/`)
-	entryCount = regexp.MustCompile(`(\d+)\s+Entr(?:y|ies)`)
+	entryCount = regexp.MustCompile(`(?s).*\b(\d+)\s+Entr(?:y|ies)`) // the last one, after the curator's own words
 )
 
 // malStack watches a MyAnimeList Interest Stack for anime that come and go, and for the
@@ -31,12 +31,11 @@ func malStack(id, title string) feed.Source {
 			}
 			var parts []part
 			for _, card := range doc.Find(".stacks-detail .list-anime-list > .seasonal-anime").EachIter() {
-				link := card.Find("a.link-title").First()
+				link, notes := card.Find("a.link-title").First(), card.Find(".intro").First()
 				anime := animeLink.FindStringSubmatch(link.AttrOr("href", ""))
-				if anime == nil {
-					return nil, fmt.Errorf("no link to the anime %q", text(link))
+				if anime == nil || notes.Length() == 0 { // no notes at all would look like a removal
+					return nil, fmt.Errorf("cannot read the card of %q", text(link))
 				}
-				notes := card.Find(".intro").First()
 				for _, link := range notes.Find("a").EachIter() {
 					link.SetText(link.Text() + " (" + link.AttrOr("href", "") + ")") // a new address is news too
 				}

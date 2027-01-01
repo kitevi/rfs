@@ -52,7 +52,7 @@ func seaDex() feed.Source {
 				if err := p.JSON(fmt.Sprintf("%sapi/collections/entries/%s&page=%d", seaDexSite, query, page), &list); err != nil {
 					return nil, err
 				}
-				pages, total = list.TotalPages, list.TotalItems
+				pages, total = list.TotalPages, max(total, list.TotalItems) // it can shrink meanwhile
 				for _, entry := range list.Items {
 					part, err := entry.part()
 					if err != nil {
@@ -101,7 +101,7 @@ func (e seaDexEntry) part() (part, error) {
 		}
 		add("Releases", fmt.Sprintf("%s: %s [%s] %s %s", rank, t.ReleaseGroup, t.ID, t.Tracker, t.URL))
 	}
-	if len(e.Expand.Trs) != len(e.Trs) {
+	if e.Trs == nil || len(e.Expand.Trs) != len(e.Trs) {
 		return part{}, fmt.Errorf("the entry of anime %d lacks some of its torrents", e.AlID)
 	}
 	id := strconv.Itoa(e.AlID)

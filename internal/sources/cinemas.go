@@ -107,7 +107,7 @@ func cittaFiera() feed.Source {
 			for _, link := range list.Find("a").EachIter() {
 				id := filmID.FindStringSubmatch(link.AttrOr("href", ""))
 				title := text(link)
-				if id == nil || seen[id[1]] || title == "" {
+				if id == nil || seen[id[1]] || title == "" || strings.EqualFold(title, "scopri di più") {
 					continue
 				}
 				seen[id[1]] = true

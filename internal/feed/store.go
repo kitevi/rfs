@@ -126,6 +126,9 @@ func (s *Store) Poll(ctx context.Context, source Source, get Getter) error {
 	ledger := &Ledger{Polled: now, Known: p.known, Waiting: map[string]Problem{}, Memory: p.memory}
 	for _, item := range items {
 		names := append([]string{item.GUID}, item.Aliases...)
+		if item.Title == "" { // the page has changed, and an Alias made from the title says nothing
+			names, item.Err = names[:1], cmp.Or(item.Err, errors.New("it has no title"))
+		}
 		known := slices.ContainsFunc(names, p.Known)
 		if item.Err != nil && !known {
 			log.Printf("%s: %s waits: %v", source.ID, item.GUID, item.Err)
