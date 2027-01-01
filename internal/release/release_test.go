@@ -31,8 +31,8 @@ func serve(t *testing.T, files map[string]string) *[]string {
 			http.NotFound(w, r)
 		case name == rfs.sums || name == ytdlp.sums:
 			w.Write([]byte(list))
-		case files[name] == "elsewhere":
-			http.Redirect(w, r, "http://example.com/", http.StatusFound)
+		case strings.HasPrefix(files[name], "http:"), strings.HasPrefix(files[name], "/"):
+			http.Redirect(w, r, files[name], http.StatusFound)
 		case files[name] == "wrong":
 			w.Write([]byte("tampered"))
 		default:
@@ -77,7 +77,8 @@ func TestUpdate(t *testing.T) {
 		"for another":     {map[string]string{"rfs_2026.1231.90000_plan9_arm.tar.gz": good}, "old", "no archive"},
 		"without rfs":     {map[string]string{"rfs_2026.1231.90000" + platform: archive(t, "rsf", "new")}, "old", "find rfs"},
 		"tampered":        {map[string]string{"rfs_2026.1231.90000" + platform: "wrong"}, "old", "checksum"},
-		"moved off HTTPS": {map[string]string{"rfs_2026.1231.90000" + platform: "elsewhere"}, "old", "refuse"},
+		"moved off HTTPS": {map[string]string{"rfs_2026.1231.90000" + platform: "http://example.com/"}, "old", "refuse"},
+		"in circles":      {map[string]string{"rfs_2026.1231.90000" + platform: "/releases/latest/download/rfs_2026.1231.90000" + platform}, "old", "refuse"},
 		"no release":      {nil, "old", "404"},
 	} {
 		serve(t, test.files)

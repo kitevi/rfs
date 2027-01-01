@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/google/renameio/v2"
 )
@@ -29,8 +30,8 @@ var (
 	rfs   = repo{"https://github.com/kitevi/rfs", "checksums.txt"}
 	ytdlp = repo{"https://github.com/yt-dlp/yt-dlp", "SHA2-256SUMS"}
 
-	client = http.Client{CheckRedirect: func(next *http.Request, _ []*http.Request) error {
-		if next.URL.Scheme != "https" {
+	client = http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(next *http.Request, before []*http.Request) error {
+		if next.URL.Scheme != "https" || len(before) == 10 {
 			return fmt.Errorf("refuse to follow %s", next.URL)
 		}
 		return nil

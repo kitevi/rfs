@@ -73,16 +73,17 @@ func main() {
 
 	var work sync.WaitGroup // what has to finish before rfs does
 	work.Go(func() {
-		every(ctx, *interval, func(ctx context.Context) {
+		every(ctx, *interval, func(cycle context.Context) {
 			var polls sync.WaitGroup
 			for _, source := range list {
 				polls.Go(func() {
-					if err := store.Poll(ctx, source, client.Get); err != nil {
+					if err := store.Poll(cycle, source, client.Get); err != nil {
 						log.Printf("%s: %v", source.ID, err)
 					}
 				})
 			}
 			polls.Wait()
+			// Not within the cycle, because running out of time is a problem too.
 			if err := store.Poll(ctx, problems, client.Get); err != nil {
 				log.Printf("%s: %v", problems.ID, err)
 			}

@@ -93,6 +93,7 @@ func (c *Client) Get(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fetch %s: %w", url, err)
 	}
+	delete(h.pages, url)
 	if modified := resp.Header.Get("Last-Modified"); modified != "" {
 		h.pages[url] = page{modified, body}
 	}

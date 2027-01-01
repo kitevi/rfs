@@ -90,17 +90,25 @@ func TestAHostCanAskForAPause(t *testing.T) {
 
 func TestAnUnchangedPageIsNotSentAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		sent := 0
+		var since string
+		var reply *http.Response
 		client := clientOf(func(r *http.Request) *http.Response {
-			if r.Header.Get("If-Modified-Since") == "yesterday" {
-				return answer(304, "")
-			}
-			sent++
-			return answer(200, "page", "Last-Modified", "yesterday")
+			since = r.Header.Get("If-Modified-Since")
+			return reply
 		})
-		for range 2 {
-			if body, err := client.Get(t.Context(), "https://a.example/"); err != nil || string(body) != "page" || sent != 1 {
-				t.Errorf("%q, %v, sent %d times", body, err, sent)
+		for _, step := range []struct {
+			since string
+			reply *http.Response
+			want  string
+		}{
+			{"", answer(200, "one", "Last-Modified", "Monday"), "one"},
+			{"Monday", answer(304, ""), "one"},
+			{"Monday", answer(200, "two"), "two"}, // and its host no longer dates it
+			{"", answer(200, "three"), "three"},
+		} {
+			reply = step.reply
+			if body, err := client.Get(t.Context(), "https://a.example/"); err != nil || string(body) != step.want || since != step.since {
+				t.Errorf("%q, %v, want %q; asked for changes since %q, want %q", body, err, step.want, since, step.since)
 			}
 		}
 	})
