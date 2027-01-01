@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/PuerkitoBio/goquery"
 )
 
 func open(t *testing.T) *Store {
@@ -266,6 +269,62 @@ func TestPages(t *testing.T) {
 		if w := get(path, ""); w.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", path, w.Code)
 		}
+	}
+}
+
+func TestPagesAreAccessible(t *testing.T) {
+	store := open(t)
+	source := finds(Item{GUID: "a", Title: "A & B", Link: "https://example.com/a", Body: template.HTML("<h3>Best</h3>"), Date: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)})
+	if err := store.Poll(t.Context(), source, nil); err != nil {
+		t.Fatal(err)
+	}
+	handler := store.Handler([]Source{source}, "1.2.3")
+	get := func(path string) *goquery.Document {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		doc, err := goquery.NewDocumentFromReader(w.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	for _, path := range []string{"/", "/feeds/s.html"} {
+		doc := get(path)
+		if doc.Find("main").Length() != 1 {
+			t.Errorf("%s has %d main landmarks, want 1", path, doc.Find("main").Length())
+		}
+		if doc.Find("main h1").Length() != 1 {
+			t.Errorf("%s has no h1 in main", path)
+		}
+		if doc.Find("ul").Length() == 0 {
+			t.Errorf("%s has no list", path)
+		}
+		doc.Find("ul").Each(func(_ int, ul *goquery.Selection) {
+			if role, _ := ul.Attr("role"); role != "list" {
+				t.Errorf("%s has a list without role=list", path)
+			}
+		})
+		doc.Find("a").Each(func(_ int, a *goquery.Selection) {
+			href, _ := a.Attr("href")
+			label, _ := a.Attr("aria-label")
+			if strings.HasSuffix(href, ".xml") && (!strings.Contains(label, "RSS") || !strings.Contains(label, "A & B")) {
+				t.Errorf("%s RSS link label is %q", path, label)
+			}
+			if a.Text() == "Source" && (!strings.Contains(label, "Source") || !strings.Contains(label, "A & B")) {
+				t.Errorf("%s source link label is %q", path, label)
+			}
+		})
+	}
+	var headings []string
+	get("/").Find("h1, h2").Each(func(_ int, h *goquery.Selection) { headings = append(headings, goquery.NodeName(h)) })
+	if got := strings.Join(headings, " "); got != "h1 h2" {
+		t.Errorf("index headings are %q, want h1 h2", got)
+	}
+	headings = nil
+	get("/feeds/s.html").Find("h1, h2, h3").Each(func(_ int, h *goquery.Selection) { headings = append(headings, goquery.NodeName(h)) })
+	if got := strings.Join(headings, " "); got != "h1 h2 h3" {
+		t.Errorf("feed headings are %q, want h1 h2 h3", got)
 	}
 }
 

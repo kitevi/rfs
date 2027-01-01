@@ -27,17 +27,19 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.}}</title>
 <style>
-body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; overflow-wrap: anywhere; }
 h1 { font-size: 1.5rem; margin: 0; }
-a { color: #2a6df4; }
+h2 { font-size: 1rem; font-weight: 600; margin: 0; }
+a { color: #1a56db; display: inline-block; min-width: 24px; min-height: 24px; }
+a:focus-visible { outline: 3px solid #1a56db; outline-offset: 2px; }
 ul { list-style: none; padding: 0; }
-li { padding: 0.75rem 0; border-bottom: 1px solid #eee; overflow-wrap: anywhere; }
-li > a:first-child { font-weight: 600; }
+li { padding: 0.75rem 0; border-bottom: 1px solid #eee; }
 .meta, footer { color: #666; font-size: 0.9rem; margin: 0.25rem 0; }
 .problem { color: #b42318; font-size: 0.9rem; margin: 0.25rem 0; }
 </style>
 </head>
 <body>
+<main id="main">
 <h1>{{.}}</h1>{{end}}
 
 {{define "problems"}}
@@ -46,29 +48,31 @@ li > a:first-child { font-weight: 600; }
 
 {{define "index"}}{{template "head" "rfs"}}
 <p class="meta">Feeds served by rfs.</p>
-<ul>
+<ul role="list">
 {{range .Feeds}}<li>
-<a href="/feeds/{{.ID}}.html">{{.Title}}</a>
-<p class="meta">{{.Description}} <a href="/feeds/{{.ID}}.xml">RSS</a></p>
+<h2><a href="/feeds/{{.ID}}.html">{{.Title}}</a></h2>
+<p class="meta">{{.Description}} <a href="/feeds/{{.ID}}.xml" aria-label="RSS feed for {{.Title}}">RSS</a></p>
 {{template "problems" .}}
 </li>
 {{end}}</ul>
+</main>
 <footer>{{.Version}}</footer>
 </body>
 </html>
 {{end}}
 
 {{define "feed"}}{{template "head" .Title}}
-<p class="meta">{{.Description}} <a href="{{.Link}}">Source</a> · <a href="/feeds/{{.ID}}.xml">RSS</a></p>
+<p class="meta">{{.Description}} <a href="{{.Link}}" aria-label="Source page for {{.Title}}">Source</a> · <a href="/feeds/{{.ID}}.xml" aria-label="RSS feed for {{.Title}}">RSS</a></p>
 {{template "problems" .}}
-<ul>
+<ul role="list">
 {{range .Items}}<li>
-<a href="{{.Link}}">{{.Title}}</a>
+<h2><a href="{{.Link}}">{{.Title}}</a></h2>
 <p class="meta">{{day .Date}}</p>
 <div>{{.Body}}</div>
 </li>
 {{else}}<li class="meta">No items yet.</li>
 {{end}}</ul>
+</main>
 </body>
 </html>
 {{end}}`))
