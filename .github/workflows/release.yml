@@ -1,11 +1,10 @@
 name: release
 
-# Manual release: Actions tab -> release workflow -> Run workflow -> main.
-# Each run creates a git tag named with the build time, encoded as a
-# semver-shaped timestamp (UTC YYYY.MD.HMS: MD = month·100+day, HMS =
-# HH·10000+MM·100+SS, none zero-padded) so GoReleaser accepts it, and publishes
-# a GitHub Release versioned by that timestamp — so a newer release is always
-# a later timestamp. Self-update compares those field-by-field.
+# By hand: Actions tab, release, Run workflow.
+#
+# Every running rfs updates itself from what this publishes (ADR 0004). So the names
+# rfs_<version>_linux_<arch>.tar.gz and checksums.txt must not change, and a later version
+# must be higher: it is the UTC time of the build, YYYY.MD.HMS, without leading zeros.
 on:
   workflow_dispatch:
 
@@ -14,130 +13,36 @@ permissions:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # full history so git describe and tagging work
-
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - run: go test ./...
 
-      - name: Compute build version
-        id: ver
+      - name: Build
         run: |
-          # Version is the build run time in UTC, encoded as a semver-shaped
-          # tag YYYY.MD.HMS (MAJOR.MINOR.PATCH): MD = month·100+day and
-          # HMS = HH·10000+MM·100+SS, neither zero-padded, so the tag is valid
-          # semver (GoReleaser requires it — see
-          # https://goreleaser.com/resources/limitations/semver) while staying
-          # a strictly-increasing, dot-separated timestamp the self-update gate
-          # compares field-by-field (per ADR 0004). Ex: 2026-07-09 20:01:11 ->
-          # 2026.709.200111. Using the run time (not commit time) means the
-          # version reflects when you shipped and is newer than any prior release.
-          read -r Y Mo D H Mi S <<<"$(date -u +'%Y %m %d %H %M %S')"
-          MD=$((10#$Mo * 100 + 10#$D))
-          HMS=$((10#$H * 10000 + 10#$Mi * 100 + 10#$S))
-          VERSION="$Y.$MD.$HMS"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Publishing version $VERSION"
-
-      # Guard: refuse to release if the computed version is not valid semver
-      # (MAJOR.MINOR.PATCH, no leading zeros). GoReleaser rejects anything else
-      # at "parsing tag"; catching it here fails fast with a clear message
-      # instead of pushing an orphan tag and failing later in goreleaser.
-      - name: Validate version is semver
-        run: |
-          v="${{ steps.ver.outputs.version }}"
-          if ! printf '%s' "$v" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
-            echo "::error::Version '$v' is not valid semver MAJOR.MINOR.PATCH (no leading zeros). GoReleaser requires semver tags; see https://goreleaser.com/resources/limitations/semver"
-            exit 1
-          fi
-
-      # Guard: refuse to release if main is dirty or ahead of its remote
-      # tracking branch — the workflow only ever releases what is actually
-      # pushed to origin/main.
-      - name: Verify main is pushed
-        run: |
-          if [ -n "$(git status --porcelain)" ]; then
-            echo "::error::Working tree is dirty; commit and push before releasing."
-            exit 1
-          fi
-          LOCAL=$(git rev-parse @)
-          REMOTE=$(git rev-parse @{u})
-          if [ "$LOCAL" != "$REMOTE" ]; then
-            echo "::error::main is ahead of or behind origin/main; push first."
-            exit 1
-          fi
-
-      # Guard: refuse if this version already has a release (prevents
-      # duplicates from a re-run in the same second).
-      - name: Check release does not already exist
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if gh release view "${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
-            echo "::error::Release ${{ steps.ver.outputs.version }} already exists. Wait a second and re-run."
-            exit 1
-          fi
-
-      # goreleaser's release mode requires a git tag at HEAD (it derives
-      # .Version from it and validates the tag matches HEAD). So create the
-      # time-based tag here and push it; goreleaser then publishes the Release.
-      - name: Create version tag
-        run: |
-          git tag "${{ steps.ver.outputs.version }}" @
-          git push origin "${{ steps.ver.outputs.version }}"
-
-      - uses: goreleaser/goreleaser-action@v7
-        with:
-          distribution: goreleaser
-          version: "~> v2"
-          args: release --clean
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # Keep only the 3 newest releases. Each manual run publishes a new
-      # timestamp-tagged release, so the list grows without bound; this prunes
-      # everything older than the 3rd-newest and deletes the underlying git
-      # tag so refs don't accumulate. Uses the REST API directly (curl + jq are
-      # preinstalled on the runner) rather than the gh CLI. Sorts by created_at,
-      # not the tag string — the non-zero-padded timestamp tags (e.g.
-      # 2026.709.200111) do not sort lexicographically in chronological order.
-      - name: Prune old releases (keep last 3)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-          OWNER_REPO="${{ github.repository }}"
-          API="https://api.github.com/repos/$OWNER_REPO"
-          AUTH="Authorization: Bearer $GH_TOKEN"
-          ACCEPT="Accept: application/vnd.github+json"
-
-          # Paginate the full release list (cap 1000; steady state is ~3, so
-          # this only matters on a large pre-existing backlog).
-          : > /tmp/releases.jsonl
-          page=1
-          while [ "$page" -le 10 ]; do
-            body=$(curl -fsSL -H "$AUTH" -H "$ACCEPT" \
-              "$API/releases?per_page=100&page=$page")
-            count=$(printf '%s' "$body" | jq 'length')
-            [ "$count" -eq 0 ] && break
-            printf '%s' "$body" | jq -c '.[] | {id, tag_name, created_at}' >> /tmp/releases.jsonl
-            [ "$count" -lt 100 ] && break
-            page=$((page + 1))
+          read -r day time <<<"$(date -u +'%Y.%-m%d %H%M%S')"
+          version="$day.$((10#$time))"
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOARCH=$arch go build -ldflags "-s -w -X main.version=$version" -o dist/rfs ./cmd/rfs
+            tar -C dist -czf "dist/rfs_${version}_linux_$arch.tar.gz" rfs
           done
+          (cd dist && sha256sum *.tar.gz >checksums.txt)
+          echo "VERSION=$version" >>"$GITHUB_ENV"
 
-          # Newest 3 retained; delete everything older, then drop their tags.
-          # Best-effort: a failed delete warns but does not fail the release.
-          jq -rs 'sort_by(.created_at) | reverse | .[3:][] | "\(.id) \(.tag_name)"' \
-            /tmp/releases.jsonl \
-            | while read -r id tag; do
-                [ -n "$tag" ] || continue
-                echo "Deleting release $tag (id $id)"
-                curl -fsSL -X DELETE -H "$AUTH" -H "$ACCEPT" "$API/releases/$id" \
-                  || { echo "::warning::failed to delete release $tag"; continue; }
-                curl -fsSL -X DELETE -H "$AUTH" -H "$ACCEPT" "$API/git/refs/tags/$tag" \
-                  || echo "  (tag $tag already absent or failed to delete)"
-              done
+      # The release becomes visible once every file is there.
+      - name: Publish
+        run: |
+          gh release create "$VERSION" dist/*.tar.gz dist/checksums.txt \
+            --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --latest
+
+      - name: Keep the newest 3 releases
+        run: |
+          gh release list --exclude-drafts --limit 100 --json tagName,publishedAt \
+            --jq 'sort_by(.publishedAt) | reverse | .[3:][].tagName' |
+            xargs -rI{} gh release delete {} --cleanup-tag --yes

@@ -17,7 +17,7 @@ coverage.*
 *.coverprofile
 profile.cov
 
-# goreleaser build output
+# What the release workflow builds
 dist/
 
 # Dependency directories (remove the comment below to include it)

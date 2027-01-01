@@ -12,9 +12,8 @@ of 0015.
   higher version than its own, rfs downloads it, checks its SHA-256, replaces
   its own file and executes it: same process, same flags.
 - **Only a higher version is installed.** A version is the UTC time of the
-  build, `YYYY.MD.HMS` without leading zeros, so that GoReleaser accepts it as
-  semver. Versions compare as three numbers. A build without a version, "dev",
-  never updates itself.
+  build as three numbers, `YYYY.MD.HMS`, without leading zeros. A build without
+  a version, "dev", never updates itself.
 - **HTTPS proves the list, and the list proves the archive.** There is no signing
   key. Add one if strangers ever run rfs.
 - **There is always a program at the path.** The new one is written beside the
@@ -32,6 +31,8 @@ of 0015.
   latest, which is safe because only a higher version is installed.
 - **go-selfupdate** (used until November 2026): 17 modules and 6 MB for one
   request, and govulncheck found a flaw in it that rfs could reach.
+- **GoReleaser** (used until January 2027): a file of configuration for two
+  archives and a list of checksums, which a few lines of shell make.
 
 ## Consequences
 
@@ -39,4 +40,4 @@ of 0015.
   `rfs.bak` by hand. So rfs must start whatever it finds in its database.
 - Old programs start new ones with the flags they have, so no flag may go.
 - Old programs look for `rfs_<version>_<os>_<arch>.tar.gz`, with `rfs` in it, and
-  for `checksums.txt`. Keep these names in `.goreleaser.yaml`.
+  for `checksums.txt`. Keep these names in the `release` workflow.
