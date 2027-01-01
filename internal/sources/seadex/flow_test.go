@@ -64,7 +64,7 @@ func TestPaginationFailureDoesNotPublishOrConsumeChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := rfstest.Feed(t, store, source)
-	if len(items) != 1 || items[0].Link != "https://releases.moe/2/" || !strings.Contains(items[0].Description, "- NOGRP") {
+	if len(items) != 1 || items[0].Link != "https://seadex.moe/2/" || !strings.Contains(items[0].Description, "- NOGRP") {
 		t.Fatalf("lost page-two change: %+v", items)
 	}
 }
@@ -378,7 +378,7 @@ func TestKingsGameRecommendationDiffAppearsAfterSilentBaseline(t *testing.T) {
 			t.Errorf("missing %q in %s", text, items[0].Description)
 		}
 	}
-	if items[0].Link != "https://releases.moe/99698/" {
+	if items[0].Link != "https://seadex.moe/99698/" {
 		t.Errorf("link = %s", items[0].Link)
 	}
 	poll()

@@ -12,7 +12,7 @@ import (
 )
 
 // CachedMetadataURL is SeaDex's own copy of the AniList records it lists.
-const CachedMetadataURL = "https://releases.moe/api/collections/anilist/records"
+const CachedMetadataURL = HumanURL + "api/collections/anilist/records"
 
 // EnrichmentURL asks SeaDex's hosted AniList collection for the changed anime.
 // A Flow without a metadata URL publishes AniList-ID titles.

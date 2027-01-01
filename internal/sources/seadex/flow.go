@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	HumanURL = "https://releases.moe/"
+	HumanURL = "https://seadex.moe/"
 	// Fetch the entire index in stable ID order, omitting large torrent file lists.
-	PageURL        = "https://releases.moe/api/collections/entries/records?perPage=500&sort=id&expand=trs&fields=id,alID,notes,theoreticalBest,incomplete,comparison,trs,expand.trs.id,expand.trs.releaseGroup,expand.trs.isBest,expand.trs.tags,expand.trs.dualAudio,expand.trs.url,expand.trs.tracker"
+	PageURL        = HumanURL + "api/collections/entries/records?perPage=500&sort=id&expand=trs&fields=id,alID,notes,theoreticalBest,incomplete,comparison,trs,expand.trs.id,expand.trs.releaseGroup,expand.trs.isBest,expand.trs.tags,expand.trs.dualAudio,expand.trs.url,expand.trs.tracker"
 	ExtractVersion = 2
 )
 
@@ -134,7 +134,7 @@ func (Flow) Extract(page rfs.Page) ([]rfs.ExtractedItem, error) {
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, rfs.ExtractedItem{GUID: fmt.Sprint(e.AlID), Title: fmt.Sprintf("AniList %d", e.AlID), Link: fmt.Sprintf("https://releases.moe/%d/", e.AlID), Description: string(data)})
+		items = append(items, rfs.ExtractedItem{GUID: fmt.Sprint(e.AlID), Title: fmt.Sprintf("AniList %d", e.AlID), Link: fmt.Sprintf("%s%d/", HumanURL, e.AlID), Description: string(data)})
 	}
 	return items, nil
 }
