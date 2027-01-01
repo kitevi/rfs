@@ -19,27 +19,18 @@ import (
 
 // Ledger is all that rfs knows about one Source.
 type Ledger struct {
-	Polled  time.Time                  // the last poll that succeeded
-	Failing Problem                    // why polls have failed since; none if it has no Error
-	Items   []Item                     // the feed, newest first
-	Known   map[string]bool            // every name of every settled Item
-	Waiting map[string]Problem         // Items that cannot be published yet, by GUID
-	Memory  map[string]json.RawMessage // what the Flow remembers
+	Polled   time.Time                  // the last poll that succeeded
+	Items    []Item                     // the feed, newest first
+	Known    map[string]bool            // every name of every settled Item
+	Problems map[string]Problem         // Items that wait, by GUID, and polls that fail, as ""
+	Memory   map[string]json.RawMessage // what the Flow remembers
 }
 
 // Problem is something that keeps failing.
 type Problem struct {
-	Title string `json:",omitempty"` // of the Item
+	What  string // such as "Not read"
 	Since time.Time
 	Error string
-}
-
-// still is a Problem that keeps the time it began, if it was there before.
-func still(before Problem, now time.Time, title string, err error) Problem {
-	if before.Since.IsZero() {
-		before.Since = now
-	}
-	return Problem{title, before.Since, err.Error()}
 }
 
 // Store holds the Ledgers: in memory for readers, in SQLite for the next start.
@@ -57,24 +48,23 @@ func Open(path string, seed func(*sql.DB) map[string]*Ledger) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite has one writer, and ":memory:" is a new database for each connection
-	s := &Store{db: db}
 	var ledgers []byte
 	err = db.QueryRow(`
 		CREATE TABLE IF NOT EXISTS ledgers (source TEXT PRIMARY KEY, ledger TEXT NOT NULL);
 		SELECT json_group_object(source, json(ledger)) FROM ledgers`).Scan(&ledgers)
-	if err == nil {
-		if err := json.Unmarshal(ledgers, &s.ledgers); err != nil {
-			log.Printf("ledgers: %v", err) // the rest is read, and nobody restarts an rfs that gives up
-		}
-	}
-	if err == nil && len(s.ledgers) == 0 && seed != nil {
-		for source, ledger := range seed(db) {
-			err = errors.Join(err, s.save(source, ledger))
-		}
-	}
 	if err != nil {
-		db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	s := &Store{db: db}
+	if err := json.Unmarshal(ledgers, &s.ledgers); err != nil {
+		log.Printf("ledgers: %v", err) // the rest is read, and nobody restarts an rfs that gives up
+	}
+	if len(s.ledgers) == 0 && seed != nil {
+		for source, ledger := range seed(db) {
+			if err := s.save(source, ledger); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return s, nil
 }
@@ -86,10 +76,7 @@ func (s *Store) Close() error { return s.db.Close() }
 func (s *Store) Ledger(source string) *Ledger {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if ledger, ok := s.ledgers[source]; ok {
-		return ledger
-	}
-	return &Ledger{}
+	return cmp.Or(s.ledgers[source], &Ledger{})
 }
 
 func (s *Store) save(source string, ledger *Ledger) error {
@@ -117,13 +104,19 @@ func (s *Store) Poll(ctx context.Context, source Source, get Getter) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return ctx.Err()
 	}
+	problems := map[string]Problem{}
+	note := func(guid, what string, err error) { // with the time it began, if it is not new
+		problems[guid] = Problem{what, cmp.Or(old.Problems[guid].Since, now), err.Error()}
+	}
 	if err = errors.Join(ctx.Err(), err); err != nil {
+		maps.Copy(problems, old.Problems)
+		note("", "Not read", err)
 		failed := *old
-		failed.Failing = still(old.Failing, now, "", err)
+		failed.Problems = problems
 		return errors.Join(err, s.save(source.ID, &failed))
 	}
 
-	ledger := &Ledger{Polled: now, Known: p.known, Waiting: map[string]Problem{}, Memory: p.memory}
+	ledger := &Ledger{Polled: now, Known: p.known, Problems: problems, Memory: p.memory}
 	for _, item := range items {
 		names := append([]string{item.GUID}, item.Aliases...)
 		if item.Title == "" { // the page has changed, and an Alias made from the title says nothing
@@ -132,7 +125,7 @@ func (s *Store) Poll(ctx context.Context, source Source, get Getter) error {
 		known := slices.ContainsFunc(names, p.Known)
 		if item.Err != nil && !known {
 			log.Printf("%s: %s waits: %v", source.ID, item.GUID, item.Err)
-			ledger.Waiting[item.GUID] = still(old.Waiting[item.GUID], now, cmp.Or(item.Title, item.GUID), item.Err)
+			note(item.GUID, cmp.Or(item.Title, item.GUID)+" waits", item.Err)
 			continue
 		}
 		for _, name := range names {

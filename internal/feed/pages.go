@@ -41,8 +41,7 @@ li > a:first-child { font-weight: 600; }
 <h1>{{.}}</h1>{{end}}
 
 {{define "problems"}}
-{{with .Failing}}{{if .Error}}<p class="problem">Not read since {{day .Since}}: {{.Error}}</p>{{end}}{{end}}
-{{range .Waiting}}<p class="problem">{{.Title}} waits since {{day .Since}}: {{.Error}}</p>
+{{range .Problems}}<p class="problem">{{.What}} since {{day .Since}}: {{.Error}}</p>
 {{end}}{{end}}
 
 {{define "index"}}{{template "head" "rfs"}}

@@ -71,7 +71,7 @@ func (r *reading) finds(pages site, want ...string) []feed.Item {
 // waits checks which Items the last poll could not publish.
 func (r *reading) waits(want ...string) {
 	r.Helper()
-	if got := slices.Sorted(maps.Keys(r.store.Ledger(r.source.ID).Waiting)); !slices.Equal(got, want) {
+	if got := slices.Sorted(maps.Keys(r.store.Ledger(r.source.ID).Problems)); !slices.Equal(got, want) {
 		r.Errorf("%q wait, want %q", got, want)
 	}
 }
@@ -204,7 +204,7 @@ func TestCittaFiera(t *testing.T) {
 		}
 		return page
 	}
-	pages := site{home: "<a href='/'>Home</a>" + link(1, "Uno") + link(2, "Due") + link(3, "Tre") + link(4, "Anteprima - Uno") + link(5, "")}
+	pages := site{home: "<a href='/'>Home</a>" + link(1, "Uno") + link(2, "Due") + link(3, "Tre") + link(4, "Anteprima - Uno") + link(5, "") + link(2, "Due")}
 	for id, page := range []string{1: film(20, 3, 9), 2: film(15), 3: film(), 4: film(1)} {
 		pages[fmt.Sprintf("%sscheda-film/?id_pro=%d", home, id)] = page
 	}

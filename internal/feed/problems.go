@@ -18,20 +18,18 @@ func (s *Store) Problems(sources []Source) Source {
 		Keep:        50,
 		Flow: func(p *Poll) (items []Item, _ error) {
 			for _, source := range sources {
-				ledger := s.Ledger(source.ID)
-				report := func(guid, title string, problem Problem) {
-					if problem.Error != "" && p.Now.Sub(problem.Since) > 24*time.Hour {
-						items = append(items, Item{
-							GUID:  fmt.Sprintf("rfs:%s:%s:%d", source.ID, guid, problem.Since.Unix()),
-							Title: source.Title + ": " + title,
-							Link:  source.Link,
-							Body:  Text("Since "+problem.Since.Format("2 January 2006 15:04 MST"), problem.Error),
-						})
+				problems := s.Ledger(source.ID).Problems
+				for _, guid := range slices.Sorted(maps.Keys(problems)) {
+					problem := problems[guid]
+					if p.Now.Sub(problem.Since) <= 24*time.Hour {
+						continue
 					}
-				}
-				report("", "not read", ledger.Failing)
-				for _, guid := range slices.Sorted(maps.Keys(ledger.Waiting)) {
-					report(guid, ledger.Waiting[guid].Title+" waits", ledger.Waiting[guid])
+					items = append(items, Item{
+						GUID:  fmt.Sprintf("rfs:%s:%s:%d", source.ID, guid, problem.Since.Unix()),
+						Title: source.Title + ": " + problem.What,
+						Link:  source.Link,
+						Body:  Text("Since "+problem.Since.Format("2 January 2006 15:04 MST"), problem.Error),
+					})
 				}
 			}
 			return items, nil

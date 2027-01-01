@@ -96,13 +96,15 @@ func TestAnItemWaitsUntilItCanBePublished(t *testing.T) {
 		if got := published(store); got != "B 00-01-01" {
 			t.Errorf("published %s", got)
 		}
-		if got := fmt.Sprint(store.Ledger("s").Waiting); got != "map[a:{A 2000-01-01 00:00:00 +0000 UTC no date} n:{n 2000-01-01 00:00:00 +0000 UTC it has no title}]" {
-			t.Errorf("waiting: %s", got)
+		store.Poll(t.Context(), source(func(*Poll) ([]Item, error) { return nil, errors.New("HTTP 500") }), nil)
+		if got := fmt.Sprint(store.Ledger("s").Problems); got != "map[:{Not read 2000-01-04 00:00:00 +0000 UTC HTTP 500} "+
+			"a:{A waits 2000-01-01 00:00:00 +0000 UTC no date} n:{n waits 2000-01-01 00:00:00 +0000 UTC it has no title}]" {
+			t.Errorf("problems: %s", got)
 		}
 		stuck.Err = nil
 		store.Poll(t.Context(), finds(stuck), nil)
-		if got := published(store); got != "A 00-01-04, B 00-01-01" || len(store.Ledger("s").Waiting) != 0 {
-			t.Errorf("published %s, waiting: %v", got, store.Ledger("s").Waiting)
+		if got := published(store); got != "A 00-01-04, B 00-01-01" || len(store.Ledger("s").Problems) != 0 {
+			t.Errorf("published %s, problems: %v", got, store.Ledger("s").Problems)
 		}
 	})
 }
@@ -116,7 +118,7 @@ func TestAFailedPollKeepsTheFeed(t *testing.T) {
 		if err := store.Poll(ctx, source(func(*Poll) ([]Item, error) { cancel(); return []Item{{GUID: "b"}}, nil }), nil); err == nil {
 			t.Error("a cancelled poll succeeded")
 		}
-		if ledger := store.Ledger("s"); ledger.Known["b"] || ledger.Failing.Error != "" {
+		if ledger := store.Ledger("s"); ledger.Known["b"] || len(ledger.Problems) != 0 {
 			t.Errorf("a cancelled poll left a trace: %+v", ledger)
 		}
 
@@ -138,12 +140,12 @@ func TestAFailedPollKeepsTheFeed(t *testing.T) {
 				t.Errorf("%s: published %s", name, got)
 			}
 		}
-		if got := store.Ledger("s").Failing.Since; !got.Equal(began) {
+		if got := store.Ledger("s").Problems[""].Since; !got.Equal(began) {
 			t.Errorf("failing since %v, want %v", got, began)
 		}
 		store.Poll(t.Context(), finds(), nil)
-		if got := store.Ledger("s").Failing.Error; got != "" {
-			t.Errorf("still failing: %s", got)
+		if got := store.Ledger("s").Problems; len(got) != 0 {
+			t.Errorf("still failing: %v", got)
 		}
 	})
 }
@@ -282,7 +284,7 @@ func TestProblemsThatLastADay(t *testing.T) {
 			want := ""
 			if hour > 24 {
 				want = "A & B: Late waits|https://example.com/|Since 1 January 2000 00:00 UTC<br>\nno date\n" +
-					"Broken: not read|https://broken.example/|Since 1 January 2000 00:00 UTC<br>\nHTTP 500\n"
+					"Broken: Not read|https://broken.example/|Since 1 January 2000 00:00 UTC<br>\nHTTP 500\n"
 			}
 			got := ""
 			for _, item := range store.Ledger("rfs").Items {
