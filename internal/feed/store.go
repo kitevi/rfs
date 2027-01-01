@@ -40,9 +40,8 @@ type Store struct {
 	ledgers map[string]*Ledger // replaced by each poll, never changed in place
 }
 
-// Open opens the database at path, or a throwaway one for ":memory:". If it has no
-// Ledgers yet, it starts with those that seed makes from whatever else is in it.
-func Open(path string, seed func(*sql.DB) map[string]*Ledger) (*Store, error) {
+// Open opens the database at path, or a throwaway one for ":memory:".
+func Open(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
@@ -58,13 +57,6 @@ func Open(path string, seed func(*sql.DB) map[string]*Ledger) (*Store, error) {
 	s := &Store{db: db}
 	if err := json.Unmarshal(ledgers, &s.ledgers); err != nil {
 		log.Printf("ledgers: %v", err) // the rest is read, and nobody restarts an rfs that gives up
-	}
-	if len(s.ledgers) == 0 && seed != nil {
-		for source, ledger := range seed(db) {
-			if err := s.save(source, ledger); err != nil {
-				return nil, err
-			}
-		}
 	}
 	return s, nil
 }

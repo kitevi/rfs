@@ -2,7 +2,6 @@ package feed
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"html/template"
@@ -20,7 +19,7 @@ import (
 
 func open(t *testing.T) *Store {
 	t.Helper()
-	store, err := Open(":memory:", nil)
+	store, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,20 +174,14 @@ func TestSourcesArePolledTogether(t *testing.T) {
 
 func TestTheLedgerOutlivesTheProcess(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rfs.sqlite")
-	seed := func(*sql.DB) map[string]*Ledger {
-		return map[string]*Ledger{"s": {Polled: time.Now(), Known: map[string]bool{"seeded": true}}}
-	}
 	for run, want := range []string{"", "0", "1"} {
-		store, err := Open(path, seed)
+		store, err := Open(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !store.Ledger("s").Known["seeded"] {
-			t.Error("the seed is gone")
-		}
 		source := source(func(p *Poll) ([]Item, error) {
 			var last string
-			if p.Recall("run", &last) != (want != "") || last != want || p.First {
+			if p.Recall("run", &last) != (want != "") || last != want || p.First != (run == 0) {
 				t.Errorf("run %d recalls %q on first poll %v, want %q", run, last, p.First, want)
 			}
 			if p.Known("again") != (run > 0) {
@@ -209,13 +202,13 @@ func TestTheLedgerOutlivesTheProcess(t *testing.T) {
 
 func TestADamagedLedgerIsReadAsFarAsPossible(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rfs.sqlite")
-	store, err := Open(path, nil)
+	store, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	store.db.Exec(`INSERT INTO ledgers VALUES ('s', '{"Polled":"2026-12-31T00:00:00Z","Known":["a list"],"Items":[{"GUID":"a","Title":"A"}]}')`)
 	store.Close()
-	if store, err = Open(path, nil); err != nil {
+	if store, err = Open(path); err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()

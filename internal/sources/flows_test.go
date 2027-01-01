@@ -30,7 +30,7 @@ type reading struct {
 
 func read(t *testing.T, source feed.Source) *reading {
 	t.Helper()
-	store, err := feed.Open(":memory:", nil)
+	store, err := feed.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}

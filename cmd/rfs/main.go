@@ -55,7 +55,7 @@ func main() {
 	if err := os.MkdirAll(filepath.Dir(*db), 0o700); err != nil {
 		log.Fatal(err)
 	}
-	store, err := feed.Open(*db, sources.Import)
+	store, err := feed.Open(*db)
 	if err != nil {
 		log.Fatal(err)
 	}
