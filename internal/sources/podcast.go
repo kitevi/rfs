@@ -38,8 +38,9 @@ func (pod *Podcast) Download(ctx context.Context, link string) error {
 	}
 	output, err := exec.CommandContext(ctx, pod.YTDLP,
 		"--ignore-config", "--no-playlist", "--quiet",
-		// YouTube refuses many formats with a 403: https://github.com/yt-dlp/yt-dlp/issues/18323.
-		// With Node, yt-dlp finds more of them, and it takes the best one that works.
+		"--force-ipv4", // YouTube answers the server's IPv6 address with a 403
+		// Some formats get one too: https://github.com/yt-dlp/yt-dlp/issues/18323. With Node,
+		// yt-dlp finds more of them, and it takes the best one that works.
 		"--js-runtimes", "node", "--check-formats",
 		"--format", "(bestaudio/best)[language^=?en]", // never a dubbed one
 		"--extract-audio", "--audio-format", "mp3", "--audio-quality", "0",
