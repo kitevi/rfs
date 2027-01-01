@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"html/template"
@@ -109,7 +110,9 @@ func rss(v view) (string, error) {
 			Title: item.Title, Link: &feeds.Link{Href: item.Link}, Description: string(item.Body),
 		})
 	}
-	return feed.ToRss()
+	channel := (&feeds.Rss{Feed: &feed}).RssFeed()
+	channel.Language = cmp.Or(v.Lang, "en")
+	return feeds.ToXML(channel)
 }
 
 func replyHTML(w http.ResponseWriter, r *http.Request, template string, data any) {

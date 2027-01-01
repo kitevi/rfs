@@ -239,7 +239,7 @@ func TestPages(t *testing.T) {
 		"/feeds/broken.html": {"HTTP 500", "No items yet."},
 		"/feeds/s.xml": {"<?xml", `<rss version="2.0"`, "<title>A &amp; B</title>", "<title>&lt;b&gt;Bold&lt;/b&gt;</title>",
 			"<link>https://example.com/?a=1&amp;b=2</link>", "<description>one &amp;amp; two&lt;br&gt;&#xA;three</description>",
-			`<guid isPermaLink="false">a:1</guid>`, "<pubDate>Thu, 31 Dec 2026 00:00:00 +0000</pubDate>"},
+			`<guid isPermaLink="false">a:1</guid>`, "<pubDate>Thu, 31 Dec 2026 00:00:00 +0000</pubDate>", "<language>en</language>"},
 	} {
 		w := get(path, "")
 		for _, part := range parts {
@@ -326,6 +326,9 @@ func TestPagesAreAccessible(t *testing.T) {
 	}
 	if feed.Find(`li[lang="it"] h2`).Length() != 1 || feed.Find(`li [lang="en"]`).Text() != "31 December 2026" {
 		t.Error("the feed does not say that its Item is Italian, and its date English")
+	}
+	if got := get("/feeds/s.xml").Find("language").Text(); got != "it" {
+		t.Errorf("the RSS feed says that its language is %q, want it", got)
 	}
 }
 
