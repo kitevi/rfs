@@ -34,6 +34,7 @@ GitHub releases main every two hours if it has changed, and rfs on the server in
 ## Rules
 
 - Never change how a GUID is made. Readers would get every Item again.
+- Never rename an episode of the podcast. Plex would forget what was played.
 - A Flow fails when it does not recognize a page. If it returned nothing, the Source would look like one without news.
 - A Flow that compares a list reads all of it or fails. A missing page would look like removals.
 - A Flow that changes what it remembers changes the key too, and starts afresh.

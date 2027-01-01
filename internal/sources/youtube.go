@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/kitevi/rfs/internal/feed"
@@ -32,14 +33,10 @@ func youTube(podcast *Podcast) feed.Source {
 				}
 			}
 			onlyLatest(p, items, 3) // when a video is deleted, an older one joins the list
-			for i, item := range items {
+			// From the oldest on, because episodes are numbered as they come.
+			for i, item := range slices.Backward(items) {
 				if podcast != nil && !item.Old && !p.Known(item.GUID) {
 					items[i].Err = podcast.Download(p, item.Link)
-				}
-			}
-			if podcast != nil {
-				if err := podcast.Number(); err != nil {
-					items = append(items, feed.Item{GUID: "youtube:numbers", Title: "The numbering of the episodes", Err: err})
 				}
 			}
 			return items, nil
