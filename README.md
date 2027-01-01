@@ -53,7 +53,9 @@ rfs downloads each of Elisha Long's videos as MP3 and announces it when it is th
 
 Everything is in one SQLite database, `~/.cache/rfs/rfs.sqlite` on Linux and `~/Library/Caches/rfs/rfs.sqlite` on macOS. `-db` chooses another file. Without the database, every feed starts again with a first poll.
 
-A released rfs looks for a newer release every ten minutes, installs it and restarts itself. The program before it stays as `rfs.bak`. `-self-update=false` turns that off. To release, run the `release` workflow on GitHub by hand.
+GitHub releases `main` every two hours if it has changed, its tests pass and the new program starts. To release at once, run the `release` workflow by hand. After 60 days without activity GitHub stops the schedule, until someone enables the workflow again.
+
+A released rfs looks for a newer release every ten minutes, installs it and restarts itself. So what is pushed to `main` soon runs on the server. The program before it stays as `rfs.bak`. To go back to that, start it with `-self-update=false`, or it installs the same release again.
 
 `go run ./cmd/rfs -h` lists all flags.
 

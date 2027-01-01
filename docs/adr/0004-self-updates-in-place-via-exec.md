@@ -14,6 +14,9 @@ of 0015.
 - **Only a higher version is installed.** A version is the UTC time of the
   build as three numbers, `YYYY.MD.HMS`, without leading zeros. A build without
   a version, "dev", never updates itself.
+- **main is released every two hours if it has changed.** Each release names its
+  commit, so the `release` workflow can tell. Before it publishes anything, it
+  runs the tests and starts the new program. Running it by hand releases at once.
 - **HTTPS proves the list, and the list proves the archive.** There is no signing
   key. Add one if strangers ever run rfs.
 - **There is always a program at the path.** The new one is written beside the
@@ -36,8 +39,12 @@ of 0015.
 
 ## Consequences
 
+- **What is pushed to main soon runs on the server.** Work that is not ready
+  belongs on a branch.
 - **There is no automatic rollback.** If a release does not start, rename
-  `rfs.bak` by hand. So rfs must start whatever it finds in its database.
+  `rfs.bak` by hand and start it with `-self-update=false`, or it installs the
+  same release again. Then push a fix or a revert. So rfs must start whatever it
+  finds in its database.
 - Old programs start new ones with the flags they have, so no flag may go.
 - Old programs look for `rfs_<version>_<os>_<arch>.tar.gz`, with `rfs` in it, and
   for `checksums.txt`. Keep these names in the `release` workflow.

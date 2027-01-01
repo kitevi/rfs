@@ -1,19 +1,38 @@
 name: release
 
-# By hand: Actions tab, release, Run workflow.
+# Releases main every 2 hours if it has changed, or at once by hand: Actions tab, release,
+# Run workflow.
 #
 # Every running rfs updates itself from what this publishes (ADR 0004). So the names
 # rfs_<version>_linux_<arch>.tar.gz and checksums.txt must not change, and a later version
 # must be higher: it is the UTC time of the build, YYYY.MD.HMS, without leading zeros.
 on:
+  schedule:
+    - cron: "17 */2 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency: release
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.latest.outputs.commit }}
+    steps:
+      - name: Find the commit of the latest release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .target_commitish)"
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
+
   release:
-    if: github.ref == 'refs/heads/main'
+    needs: check
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || needs.check.outputs.released != github.sha)
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -28,12 +47,19 @@ jobs:
         run: |
           read -r day time <<<"$(date -u +'%Y.%-m%d %H%M%S')"
           version="$day.$((10#$time))"
-          for arch in amd64 arm64; do
+          for arch in arm64 amd64; do
             CGO_ENABLED=0 GOARCH=$arch go build -ldflags "-s -w -X main.version=$version" -o dist/rfs ./cmd/rfs
             tar -C dist -czf "dist/rfs_${version}_linux_$arch.tar.gz" rfs
           done
           (cd dist && sha256sum *.tar.gz >checksums.txt)
           echo "VERSION=$version" >>"$GITHUB_ENV"
+
+      # Nobody restarts an rfs that fails to start, and one without a version never updates again.
+      - name: Check that it starts and knows its version
+        run: |
+          dist/rfs -db :memory: -yt-dlp=false -self-update=false &
+          curl -fsS --retry 5 --retry-connrefused http://localhost:14298/ | grep -F "$VERSION"
+          kill $!
 
       # The release becomes visible once every file is there.
       - name: Publish
