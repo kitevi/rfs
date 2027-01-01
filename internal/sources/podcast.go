@@ -82,6 +82,11 @@ func (pod *Podcast) Number() error {
 		fmt.Sscan(e.GetTextFrame("TRCK").Text, &before)
 		if before != i+1 {
 			e.AddTextFrame("TRCK", id3v2.EncodingISO, fmt.Sprint(i+1))
+			for _, frame := range e.GetFrames("TXXX") { // id3v2 garbles the description in UTF-16
+				text := frame.(id3v2.UserDefinedTextFrame)
+				text.Encoding = id3v2.EncodingUTF8
+				e.AddUserDefinedTextFrame(text)
+			}
 			if err := e.Save(); err != nil {
 				return err
 			}

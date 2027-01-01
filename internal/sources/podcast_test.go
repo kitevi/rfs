@@ -71,6 +71,23 @@ func TestPodcastNumbersItsEpisodes(t *testing.T) {
 	}
 }
 
+func TestNumberingKeepsTheDescription(t *testing.T) {
+	pod := &Podcast{Folder: t.TempDir()}
+	// ffmpeg writes a description in UTF-16: here it is named "n" and says "Ä".
+	text := "\x01\xff\xfen\x00\x00\x00\xff\xfe\xc4\x00"
+	frame := "TXXX\x00\x00\x00" + string(rune(len(text))) + "\x00\x00" + text
+	tag := "ID3\x03\x00\x00\x00\x00\x00" + string(rune(len(frame))) + frame
+	if err := os.WriteFile(pod.Folder+"/a.mp3", []byte(tag), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := pod.Number(); err != nil {
+		t.Fatal(err)
+	}
+	if file, _ := os.ReadFile(pod.Folder + "/01 - a.mp3"); !strings.Contains(string(file), "\x03n\x00Ä") {
+		t.Errorf("%q", file)
+	}
+}
+
 func TestPodcastDownloads(t *testing.T) {
 	dir := t.TempDir()
 	pod := &Podcast{Folder: dir + "/show", YTDLP: dir + "/yt-dlp"}
