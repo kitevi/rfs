@@ -41,4 +41,3 @@ GitHub releases main every two hours if it has changed, and rfs on the server in
 - Flows fetch through the Poll, so that one client keeps its distance from every host.
 - rfs says who it is. It does not pose as a browser, solve challenges or run a page's scripts. If a site turns Go's TLS handshake away whatever the request says, revert `9f36e35`, which removed the imitation of Chrome's.
 - The less code of our own, the better. Look in the standard library and for a maintained module before you write a helper.
-- `internal/sources/import.go` reads the tables of versions before 2027. Delete it once the server runs a later one.
